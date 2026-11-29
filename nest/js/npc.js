@@ -161,7 +161,10 @@ function buildDay(n, day, PL) {
     while (t < t1 - 20 && guard++ < 400) {
       const dw = seq ? 22 + r() * 18 : 28 + r() * 55; /* 不要在同一個點站太久：換位置、走動，看起來才像在生活 */
       let p = pts[i]; { const L0 = plen(findPath(pos[0], pos[1], p[0], p[1])) / SPEED; for (let k = 0; k < pts.length && busy(p, t, t + L0 + dw); k++) p = pts[(i + k + 1) % pts.length];
-        if (busy(p, t, t + L0 + dw)) { const a = hash(n.id, b, guard) % 8 / 8 * TAU, q = [p[0] + Math.cos(a) * 1.1, p[1] + Math.sin(a) * 1.1]; p = standOK(q[0], q[1]) ? [q[0], q[1], p[2], p[3], p[4], p[5]] : p; } }
+        if (busy(p, t, t + L0 + dw)) { /* 每個位置都有人：在旁邊找一個沒人的地方（8 個方向、兩圈），都不行就站在原地等 */
+          const a0 = hash(n.id, b, guard) % 8, base = p; let ok = null;
+          for (const rr of [1.2, 1.9]) { for (let k = 0; k < 8 && !ok; k++) { const a = (a0 + k) / 8 * TAU, q = [base[0] + Math.cos(a) * rr, base[1] + Math.sin(a) * rr]; if (standOK(q[0], q[1]) && !busy(q, t, t + L0 + dw)) ok = [q[0], q[1], Math.atan2(base[0] - q[0], base[1] - q[1]), base[3], base[4], base[5]]; } if (ok) break; }
+          p = ok || (!busy(pos, t, t + dw) ? [pos[0], pos[1], base[2], 'stand', null, null] : p); } }
       walk(findPath(pos[0], pos[1], p[0], p[1]), label);
       stay(p, Math.min(t1, t + dw), label);
       if (pts.length > 1) { let j = seq ? (i + 1) % pts.length : Math.floor(r() * (pts.length - 1)); if (!seq && j >= i) j++; i = j; }
@@ -242,7 +245,7 @@ export function tickNPCs(dt, { day, tod, cam, others, rain, show }) {
     for (const o of NP) { if (o === c || !o.vis) continue; const dx = s.x + c.off.x - o.x, dz = s.z + c.off.z - o.z, d = Math.hypot(dx, dz); if (d < 0.65 && d > 1e-3) { const k = c.def.id < o.def.id ? 1 : 0.4; px += dx / d * (0.65 - d) * k; pz += dz / d * (0.65 - d) * k; } }
     const kk = Math.min(1, dt * 5); if (px || pz) { c.off.x += px * kk; c.off.z += pz * kk; } else { c.off.x *= 1 - dt * 1.5; c.off.z *= 1 - dt * 1.5; }
     const L = Math.hypot(c.off.x, c.off.z); if (L > 0.8) { c.off.x *= 0.8 / L; c.off.z *= 0.8 / L; }
-    let x = s.x + c.off.x, z = s.z + c.off.z; if (!walkable(x, z)) { x = s.x; z = s.z; c.off.x = c.off.z = 0; }
+    let x = s.x + c.off.x, z = s.z + c.off.z; if ((c.off.x || c.off.z) && !standOK(x, z)) { c.off.x *= 0.5; c.off.z *= 0.5; x = s.x + c.off.x; z = s.z + c.off.z; if (!standOK(x, z)) { x = s.x; z = s.z; c.off.x = c.off.z = 0; } } /* 讓路時不會被擠進樹、長椅、牆裡 */
     const jump = !c.vis || Math.hypot(x - c.x, z - c.z) > 3; c.x = x; c.z = z;
     /* 遠的不畫、不算動作（省電） */
     const far = Math.hypot(cam.position.x - x, cam.position.z - z) > 75; root.visible = !far; c.vis = true; if (far) continue;
@@ -253,7 +256,9 @@ export function tickNPCs(dt, { day, tod, cam, others, rain, show }) {
     let want = c.faceT > 0 ? c.faceRy : s.ry + (c.look || 0); if (c.faceT > 0) c.faceT -= dt;
     else if (near && c.beh?.k !== 'work') { const a = Math.atan2(near.x - x, near.z - z); let d = a - s.ry; d = Math.atan2(Math.sin(d), Math.cos(d)); want = s.ry + Math.max(-1.6, Math.min(1.6, d)); }
     if (jump) c.ry = want; else { let a = want - c.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); c.ry += a * Math.min(1, dt * 6); }
-    root.position.set(x, standH(x, z), z); root.rotation.set(0, c.ry, 0);
+    const sitDown = s.e.k === 'stay' && s.e.pose === 'floor' ? 0.02 - 0.306 : 0; /* 坐在地上：跟玩家一樣把身體往下放一個屁股高（不然會浮在半空中） */
+    c.sy = jump ? sitDown : (c.sy ?? 0) + (sitDown - (c.sy ?? 0)) * Math.min(1, dt * 6); /* 坐下、站起來慢慢的 */
+    root.position.set(x, standH(x, z) + c.sy, z); root.rotation.set(0, c.ry, 0);
     if (s.e !== c.lastE) { c.lastE = s.e; const e = s.e; c.av.setPose(e.k === 'stay' ? e.pose : 'stand'); c.av.emote(null, 0); c.beh = null; c.look = 0; }
     if (s.e.k === 'stay') behave(c, s.e, dt, rain, x, z); else c.look = 0;
     /* 下雨：撐傘（釣竿照拿） */

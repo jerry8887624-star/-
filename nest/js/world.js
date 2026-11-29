@@ -5,7 +5,7 @@ import { groundH, standH, shoreR, sandAmt, walkable, DOCK, HILL, LAND_Y, YOGA, K
 const P2 = ([x, z]) => ({ x, z }), dIn = (x, z) => [x * (K - 1), z * (K - 1)], dSh = (x, z) => { const [a, b] = shr(x, z); return [a - x, b - z]; };
 function mv(o, [dx, dz]) { if (Array.isArray(o)) return typeof o[0] === 'number' ? [o[0] + dx, o[1] + dz, ...o.slice(2)] : o.map(v => mv(v, [dx, dz])); if (!o || typeof o !== 'object') return o; const r = {}; for (const [k, v] of Object.entries(o)) r[k] = /^(x|x0|x1|boatX)$/.test(k) && typeof v === 'number' ? v + dx : /^(z|z0|z1|boatZ)$/.test(k) && typeof v === 'number' ? v + dz : typeof v === 'object' ? mv(v, [dx, dz]) : v; return r; }
 const DDX = shr(27, 0)[0] - 27; /* 碼頭往外移的距離 */
-import { M, load, one, scatter, animal, toon, CIRCLES, BOXES, animals, mixers } from './models.js';
+import { M, load, one, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 // 各個活動的位置（main.js 用）
@@ -457,13 +457,13 @@ function buildFarm(S, W) {
 /* ---------- 拴馬樁：木屋東邊的草地，兩匹上好馬鞍的馬（一人一匹） ---------- */
 export const RANCH = mv({ rail: { x: 18.4, z: -9.6 }, homes: [{ x: 17.5, z: -8.3 }, { x: 19.3, z: -8.3 }] }, dIn(18.4, -9));
 /* ---------- 島民的家：六間小房子散在島上，門口有一條小路接到大路 ---------- */
-/* hw/hd：模型的半寬、半深（公尺，還沒乘 s）；door：門在正面的左右位置（模型座標）；ry 是房子正面朝哪裡（模型 +z 是正面） */
+/* 房子都放在平地上（斜坡上會有一角懸空）；hw/hd：模型的半寬、半深（公尺，還沒乘 s）；door：門在正面的左右位置（模型座標）；ry 是房子正面朝哪裡（模型 +z 是正面） */
 const Q = Math.PI / 2;
 export const VILLAGE = {
-  hai: { key: 'harbour-master-s-hut-226f34', x: 36.5, z: -7.5, ry: 0, s: 0.95, hw: 2, hd: 2, door: -0.2 },
+  hai: { key: 'harbour-master-s-hut-226f34', x: 32.1, z: -6.6, ry: 0, s: 0.95, hw: 2, hd: 2, door: -0.2 },
   mai: { key: 'village-shopfront-d3088e', x: -9.5, z: 21, ry: Q, s: 1, hw: 2, hd: 2, door: -0.95 },
-  tu: { key: 'thatched-cottage-0e63f5', x: -39, z: 1.5, ry: Q, s: 0.85, hw: 3, hd: 2, door: -0.5 },
-  deng: { key: 'lighthouse-keeper-s-cottage-4f6d33', x: -15.5, z: -35, ry: 0, s: 0.72, hw: 3.31, hd: 3.05, door: 0 },
+  tu: { key: 'thatched-cottage-0e63f5', x: -33, z: 1.3, ry: Q, s: 0.85, hw: 3, hd: 2, door: -0.5 },
+  deng: { key: 'lighthouse-keeper-s-cottage-4f6d33', x: -13.9, z: -31.3, ry: 0, s: 0.72, hw: 3.31, hd: 3.05, door: 0 },
   lan: { key: 'cube-house-module-a9b8e8', x: 22, z: -28, ry: 0, s: 0.9, hw: 2, hd: 2, door: -1.15 },
   you: { key: 'mushroom-cottage-1135d1', x: 10.5, z: 24.5, ry: Math.PI, s: 2.3, hw: 0.7, hd: 0.7, door: 0 },
 };
@@ -488,6 +488,26 @@ function buildRanch(S, W) {
   W.horses = [];
   R.homes.forEach((h, i) => jobs.push(animal(S, 'saddled-horse-da86d3', h.x, h.z, { s: 0.6, idleOnly: true }).then(a => { if (!a) return; a.o.rotation.y = 0; a.home = { ...h }; a.ix = i; W.horses[i] = a; })));
   return Promise.all(jobs);
+}
+/* ---------- 碰撞照模型的真實形狀：量 0.3–1.6 公尺高（會撞到身體的高度）實心部分的範圍 ---------- */
+/* 樹葉、陽傘這種在頭上的不算；坐、躺的地方由活動自己把人放上去，不受影響 */
+const SOLID = new Set(['open-stable-dbf2d5', 'hammock', 'lifeguard-tower-183c37', 'logBench', 'water-trough-df3ced', 'chicken-coop-371f97', 'hay-bale-079e8c', 'deckChair', 'ice-cream-kiosk-on-40a568', 'taverna-table-set-6b4bc1', 'melon-cart-75f0cc', 'roadside-farm-stand-e218ca', 'lighthouse']);
+function solidify(S) {
+  const v = new THREE.Vector3();
+  for (const o of props) {
+    const k = o.userData.key; if (!SOLID.has(k) || o.parent !== S) continue; o.updateMatrixWorld(true);
+    const ox = o.position.x, oz = o.position.z, gy = standH(ox, oz), ry = o.rotation.y, c = Math.cos(ry), sn = Math.sin(ry);
+    let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9, rmax = 0, any = false;
+    o.traverse(m => { if (!m.isMesh) return; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); const h = v.y - gy; if (h < 0.3 || h > 1.6) continue; any = true;
+      const dx = v.x - ox, dz = v.z - oz, u = dx * c - dz * sn, w = dx * sn + dz * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); rmax = Math.max(rmax, Math.hypot(dx, dz)); } });
+    if (!any) continue;
+    if (k === 'lighthouse') { CIRCLES.push([ox, oz, rmax - 0.1]); continue; } /* 圓的燈塔：一個大圓 */
+    const sh = 0.06; u0 += sh; u1 -= sh; w0 += sh; w1 -= sh; if (u1 <= u0 || w1 <= w0) continue;
+    const toW = (u, w) => [ox + u * c + w * sn, oz - u * sn + w * c], q = ((ry % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
+    if (q < 0.03 || q > Math.PI / 2 - 0.03) { const [ax, az] = toW(u0, w0), [bx, bz] = toW(u1, w1); BOXES.push([Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)]); continue; } /* 正放：方框 */
+    const along = u1 - u0 >= w1 - w0, L = along ? u1 - u0 : w1 - w0, r = (along ? w1 - w0 : u1 - u0) / 2, n = Math.max(1, Math.ceil(L / (r * 1.2))); /* 斜放：沿長邊排一串圓 */
+    for (let i = 0; i <= n; i++) { const t = L * i / n; CIRCLES.push(along ? [...toW(u0 + t, (w0 + w1) / 2), r] : [...toW((u0 + u1) / 2, w0 + t), r]); }
+  }
 }
 /* ---------- 小路網：從庭院的路口走到每個區域（自動繞開障礙物），一路鋪踏腳石、路燈，路口有指示牌 ---------- */
 const HUB = { x: 0, z: 9.4 };
@@ -531,7 +551,7 @@ async function buildPaths(S, W) { const _t0 = performance.now();
       for (let dd = 0.3; dd < L; dd += 0.66) { k++; const side = (k % 2 ? 0.2 : -0.2); stones.push([ax + ux * dd - uz * side, az + uz * dd + ux * side, k * 1.7, 0.8 + (k % 3) * 0.07]); } }
   }
   W.paths = paths; W.pathMs = Math.round(performance.now() - _t0);
-  await scatter(S, 'round-path-stone-4130f3', stones, { y: LAND_Y + 0.004 });
+  await scatter(S, 'round-path-stone-4130f3', stones, { yOff: 0.004 }); /* 每顆石頭貼著地面（山坡、沙灘不會埋進去或浮起來） */
   const post = toon('#6b4a2e'), lampM = new THREE.MeshToonMaterial({ color: '#ffe3a0', emissive: '#ffb040', emissiveIntensity: 0, gradientMap: null });
   W.pathLamps = lamps.map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, standH(x, z), z); const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.7, 6), post); p2.position.y = 0.85; g.add(p2);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.12, 6), post); cap.position.y = 1.92; g.add(cap); const lt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), lampM); lt.position.y = 1.76; g.add(lt); S.add(g); return g; });
@@ -632,6 +652,7 @@ export async function buildIsland(S) {
     ...[[40 + DDX, 4], [38 + DDX, -4], [44 + DDX, 2], [42 + DDX, -6]].map(([x, z]) => animal(S, 'fish', x, z, { s: 0.7, roam: 4, speed: 0.8, swim: true, y: -0.5 })),
   ];
   await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, farmJob, ranchJob, villageJob, dogHouseJob, starJob]);
+  solidify(S); /* 照模型真正的形狀補碰撞（攤車、馬廄、吊床、長椅…），人和狗都不會穿過去 */
   await buildPaths(S, W); /* 房子、樹都放好了，才算小路 */
   // 狗一開始待在家附近，main.js 會設定 follow
   return W;

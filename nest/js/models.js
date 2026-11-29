@@ -49,20 +49,20 @@ export const props = [];
 // 單一個模型；y 不給就站在地面上
 export async function one(parent, key, x, z, ry = 0, s = 1, { col = 0, y = null, box = null } = {}) {
   const g = await load(key); if (!g) return null;
-  const o = cloneModel(g); o.position.set(x, y ?? standH(x, z), z); o.rotation.y = ry; o.scale.setScalar(s); parent.add(o); props.push(o); o.userData.isProp = true;
+  const o = cloneModel(g); o.position.set(x, y ?? standH(x, z), z); o.rotation.y = ry; o.scale.setScalar(s); parent.add(o); props.push(o); o.userData.isProp = true; o.userData.key = key;
   if (g.animations?.length) { const mixer = new THREE.AnimationMixer(o); g.animations.forEach(c => mixer.clipAction(c).play()); mixers.push(mixer); }
   if (col) CIRCLES.push([x, z, col * s]);
   if (box) BOXES.push(box);
   return o;
 }
 // 同一種模型放很多個：每個子網格一個 InstancedMesh；list：[[x, z, 轉向, 大小]]
-export async function scatter(parent, key, list, { col = 0, y = null } = {}) {
+export async function scatter(parent, key, list, { col = 0, y = null, yOff = 0 } = {}) {
   const g = await load(key); if (!g || !list.length) return null;
   const group = new THREE.Group(), Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     const im = new THREE.InstancedMesh(o.geometry, o.material, list.length);
-    list.forEach(([x, z, ry = 0, s = 1], i) => { q.setFromAxisAngle(up, ry); Mx.compose(new THREE.Vector3(x, y ?? standH(x, z), z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, Mx.clone().multiply(o.matrixWorld)); });
+    list.forEach(([x, z, ry = 0, s = 1], i) => { q.setFromAxisAngle(up, ry); Mx.compose(new THREE.Vector3(x, (y ?? standH(x, z)) + yOff, z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, Mx.clone().multiply(o.matrixWorld)); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); group.add(im);
   });
   parent.add(group);
