@@ -598,3 +598,16 @@ dialog.closing::backdrop { opacity: 0; transition: opacity .14s; }
 body.dressing #hud, body.dressing #labels { opacity: 0; pointer-events: none; transition: opacity .25s; }
 .npc-say { margin: 6px 0 14px; padding: 12px 14px; border-radius: 16px; background: var(--card2, #fff6ea); font-size: var(--fs-m, 16px); line-height: 1.8; font-weight: 600; }
 .lbl.star-name { pointer-events: none; background: rgba(20, 24, 60, .35); color: #e6efff; border: 1px solid rgba(184, 216, 255, .45); box-shadow: 0 0 12px rgba(150, 190, 255, .35); font-size: 12px; padding: 2px 9px; letter-spacing: .08em; backdrop-filter: none; -webkit-backdrop-filter: none; transform: translate(-50%, -140%); }
+.npc-aff { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; margin: 4px 0 8px; }
+.npc-aff .h { color: #f06a8a; letter-spacing: 2px; font-size: 16px; }
+.npc-aff small { color: var(--muted, #8a7a80); }
+.npc-aff .bar { grid-column: 1 / -1; height: 6px; border-radius: 6px; background: rgba(240, 106, 138, .15); overflow: hidden; }
+.npc-aff .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffa8bd, #f06a8a); border-radius: 6px; }
+.npc-req { margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 214, 120, .18); border: 1.5px dashed rgba(230, 170, 60, .55); }
+.npc-req b { display: block; margin-bottom: 4px; }
+.npc-req p { margin: 0 0 8px; line-height: 1.7; }
+.npc-req.ready { background: rgba(120, 210, 150, .16); border-color: rgba(70, 170, 110, .5); }
+.npc-req.done { border-style: solid; background: rgba(120, 210, 150, .1); color: #3a7a50; font-weight: 700; }
+.npc-req .primary { width: 100%; }
+.quest.folk { width: 100%; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.quest.folk .fh { margin-left: 6px; color: #f06a8a; letter-spacing: 1px; font-weight: 400; }

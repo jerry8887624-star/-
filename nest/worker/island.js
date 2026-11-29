@@ -11,7 +11,7 @@ const MAX_GUESTS = 4;
 const PAIR_DAYS = 7;
 const HOUR_MS = 36000; // 遊戲裡一小時 = 36 秒（跟前端一樣）
 // 兩位島主共用的存檔欄位
-const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'born', 'rt', 'names', 'looks', 'anniv', 'love', 'day', 'theme', 'pantry', 'eggs', 'fedDay', 'diary', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh'];
+const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'born', 'rt', 'names', 'looks', 'anniv', 'love', 'day', 'theme', 'pantry', 'eggs', 'fedDay', 'diary', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh', 'npc'];
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => ABC[x % ABC.length]).join(''); };
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -50,6 +50,11 @@ function cleanSave(s, withQA) {
   if ('photos' in o) o.photos = (Array.isArray(o.photos) ? o.photos : []).slice(0, 6).filter(p => p && typeof p.src === 'string' && p.src.startsWith('data:image/jpeg;base64,') && p.src.length < 30000).map(p => ({ src: p.src, d: String(p.d || '').slice(0, 12) }));
   // 兩個人之間的信：最多 30 封，每封 300 字
   if ('letters' in o) o.letters = (Array.isArray(o.letters) ? o.letters : []).slice(0, 30).filter(l => l && typeof l.text === 'string').map(l => ({ id: String(l.id || '').slice(0, 12), by: l.by === 1 ? 1 : 0, text: l.text.slice(0, 300), ts: num(l.ts, 0, 1e14), read: [0, 1].map(i => l.read?.[i] ? 1 : 0) }));
+  /* 島民：好感度（每人 0–999）、今天的委託（每人一個） */
+  if ('npc' in o) { const z = o.npc && typeof o.npc === 'object' ? o.npc : {}, aff = {}, list = {}, ID = /^[a-z]{2,6}$/;
+    for (const [k, v] of Object.entries(z.aff || {}).slice(0, 20)) if (ID.test(k)) aff[k] = int(v, 0, 999);
+    for (const [k, v] of Object.entries(z.req?.list || {}).slice(0, 20)) if (ID.test(k) && v && typeof v === 'object') list[k] = { k: String(v.k || '').slice(0, 16), n: int(v.n, 0, 99), done: v.done ? 1 : 0, seen: v.seen ? 1 : 0 };
+    o.npc = { aff, req: { day: int(z.req?.day, 0, 1e6), list } }; }
   if (JSON.stringify(o).length > 200000) delete o.diary;
   return o;
 }
