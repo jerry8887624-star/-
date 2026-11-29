@@ -136,8 +136,10 @@ function actGo(fn) {
     if (c.locked && c.sc === f.sc && d > 0.6 && d < 95) {
       const to = { x: c.x, z: c.z, y: c.y, ry: c.ry, pose: c.av.pose || 'stand' }, fx = Math.sin(to.ry), fz = Math.cos(to.ry);
       /* 先走到位置正前方（或正後方）0.6 公尺，再一步跨進去：不會從旁邊那個人身上擦過去 */
-      const [ax, az] = [[to.x + fx * 0.6, to.z + fz * 0.6], [to.x - fx * 0.6, to.z - fz * 0.6]].find(([x, z]) => canStand(x, z)) || freeSpot(to.x, to.z);
-      const pts = [...(findPath(f.x, f.z, ax, az) || []), [ax, az], [to.x, to.z]], len = pts.reduce((a, q, k) => a + Math.hypot(q[0] - (k ? pts[k - 1][0] : f.x), q[1] - (k ? pts[k - 1][1] : f.z)), 0);
+      let [ax, az] = [[to.x + fx * 0.6, to.z + fz * 0.6], [to.x - fx * 0.6, to.z - fz * 0.6]].find(([x, z]) => canStand(x, z)) || freeSpot(to.x, to.z);
+      const hop = c.hop; c.hop = 0; /* 要跳上去的東西（彈跳床）：走到外圈站得到的地方，最後一下用跳的上去，腳不會穿過床邊 */
+      if (hop) { const dx = f.x - to.x, dz = f.z - to.z, L = Math.hypot(dx, dz) || 1; for (let d = 0.3; d < 4; d += 0.1) { const x = to.x + dx / L * d, z = to.z + dz / L * d; if (canStand(x, z)) { [ax, az] = [x, z]; break; } } to.hop = hop; }
+      const pts = [...(findPath(f.x, f.z, ax, az) || []), [ax, az], ...(hop ? [] : [[to.x, to.z]])], len = pts.reduce((a, q, k) => a + Math.hypot(q[0] - (k ? pts[k - 1][0] : f.x), q[1] - (k ? pts[k - 1][1] : f.z)), 0);
       c.x = f.x; c.z = f.z; c.y = null; c.glide = null; c.av.setPose('stand'); c.walkIn = { pts, i: 0, to, t: 0, x0: f.x, z0: f.z, speed: len > 10 ? WALK.run : WALK.walk };
     } else { const y = groundY(c); if (Math.hypot(f.p.x - c.x, f.p.y - y, f.p.z - c.z) < 12) c.glide = { dx: f.p.x - c.x, dy: f.p.y - y, dz: f.p.z - c.z, t: 0 }; }
   });
@@ -162,8 +164,10 @@ function tickWalkIn(dt) {
         const k = Math.min(0.62 - d, dt * 3) / d, nx = c.x + dx * k, nz = c.z + dz * k; if (canStand(nx, nz)) { c.x = nx; c.z = nz; } }); }
     c.moving = true;
     if (Wk.i >= Wk.pts.length || Wk.t > 30) { /* 到了：轉向、坐下（高度慢慢降下去） */
-      const T = Wk.to, y0 = groundY(c); c.walkIn = null; c.x = T.x; c.z = T.z; c.y = T.y; c.av.setPose(T.pose); c.moving = false;
-      let a = T.ry - c.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); c.ry = T.ry; c.spinBack = a; const y1 = groundY(c); if (Math.abs(y0 - y1) > 0.01) c.glide = { dx: 0, dy: y0 - y1, dz: 0, t: 0 };
+      const T = Wk.to, y0 = groundY(c), px = c.x, pz = c.z; c.walkIn = null; c.x = T.x; c.z = T.z; c.y = T.y; c.av.setPose(T.pose); c.moving = false;
+      let a = T.ry - c.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); c.ry = T.ry; c.spinBack = a; const y1 = groundY(c);
+      if (T.hop) { c.glide = { dx: px - T.x, dy: y0 - y1, dz: pz - T.z, t: 0, arc: T.hop }; c.av.emote('cheer', 0.5); sfx('pop'); } /* 從床邊跳上去：拋物線，越過床邊的軟墊 */
+      else if (Math.abs(y0 - y1) > 0.01) c.glide = { dx: 0, dy: y0 - y1, dz: 0, t: 0 };
     } });
   if (any) walkPanel();
 }
@@ -462,7 +466,10 @@ function stepChar(c, dx, dz, dt, speed) {
 function groundY(c) { return c.y != null ? c.y : scene === 'in' ? 0 : standH(c.x, c.z); }
 function syncAv(c, dt) {
   const r = c.av.root; r.position.set(c.x, groundY(c), c.z);
-  if (c.glide) { c.glide.t += dt / 0.45; const k = 1 - Math.min(1, c.glide.t), e = k * k * (3 - 2 * k); r.position.x += c.glide.dx * e; r.position.y += c.glide.dy * e; r.position.z += c.glide.dz * e; if (k <= 0) c.glide = null; }
+  if (c.glide) { c.glide.t += dt / (c.glide.arc ? 0.6 : 0.45); const k = 1 - Math.min(1, c.glide.t), e = k * k * (3 - 2 * k); r.position.x += c.glide.dx * e; r.position.y += c.glide.dy * e + (c.glide.arc ? c.glide.arc * 4 * k * (1 - k) : 0); r.position.z += c.glide.dz * e; if (k <= 0) c.glide = null; }
+  /* 彈跳床：高度照共同的時間算（兩支手機看到的一樣，一個上一個下），落下時腳陷進床面一點 */
+  const tr = !c.glide && !c.walkIn && (c.bouncing || (c.remote && c.act === 'bounce'));
+  if (tr) { const h = trampH(c.i === 1 ? 1 : 0); r.position.y += h; c.av.tramp = h > 0.12; } else if (c.av.tramp) c.av.tramp = false;
   if (c.spinT > 0) { c.spinT -= dt; c.ry += dt * 11; }
   if (c.spinBack) { const k = Math.min(1, dt * 8); c.spinBack *= 1 - k; if (Math.abs(c.spinBack) < 0.01) c.spinBack = 0; }
   r.rotation.set(c.tilt || 0, c.ry - (c.spinBack || 0), 0, 'YXZ');
@@ -629,7 +636,8 @@ function endAct() {
     if (q.remote && myIdx() === 1) { [bx, bz] = freeSpot(bx + 0.9, bz + 0.5); if (walkBack) walkBack = [bx, bz]; else [p.x, p.z] = [bx, bz]; } /* 連線時第 2 位站旁邊，兩個人不會走回同一個點 */
     [q.x, q.z] = freeSpot(bx + 0.9, bz + 0.5); }
   chars.forEach(c => { if (!canStand(c.x, c.z)) [c.x, c.z] = freeSpot(c.x, c.z); });
-  from_.forEach(([c, f]) => { const y = groundY(c); if (Math.hypot(f.x - c.x, f.y - y, f.z - c.z) < 14) c.glide = { dx: f.x - c.x, dy: f.y - y, dz: f.z - c.z, t: 0 }; }); /* 站起來也是滑過去，不是瞬間移動 */
+  from_.forEach(([c, f]) => { const y = groundY(c); if (Math.hypot(f.x - c.x, f.y - y, f.z - c.z) < 14) c.glide = { dx: f.x - c.x, dy: f.y - y, dz: f.z - c.z, t: 0, arc: a.hop || 0 }; }); /* 站起來也是滑過去，不是瞬間移動；彈跳床是跳下來 */
+  chars.forEach(c => { c.bouncing = false; });
   if (walkBack && Math.hypot(walkBack[0] - me().x, walkBack[1] - me().z) > 0.5) { const pts = findPath(me().x, me().z, walkBack[0], walkBack[1]); if (pts) { me().path = { x: walkBack[0], z: walkBack[1], pts, i: 0 }; me().stuck = 0; } }
 }
 $('#ap-close').onclick = () => { sfx('click'); endAct(); };
@@ -3450,13 +3458,35 @@ function useThing(u, o) {
     case 'bbq': me().av.emote('interact', 1.6); sfx('sizzle'); setTimeout(() => { toast(`🍖 ${pick(['烤好一串，分你一半', '滋滋作響，好香', '有點焦，但還是好吃'])}`, 3200); if (daily('bbq')) { addLove(2); st.pantry = st.pantry || {}; } }, 900); return;
     case 'warm': me().av.emote('interact', 1.6); toast('🔥 火暖暖的，手都烤熱了'); if (daily('warm')) addLove(1); return;
     case 'koi': me().av.emote('throw', 0.8); sfx('plop'); setTimeout(() => { burst('heart', new THREE.Vector3(o.x, gy + 0.4, o.z), 5, 0.6); toast(`🐟 ${pick(['錦鯉都游過來搶飼料', '最大那隻是橘色的', '有一隻一直看著你'])}`, 3200); }, 600); if (daily('koi')) addLove(1); return;
-    case 'bounce': { let n = 0; const t_ = setInterval(() => { me().av.emote('jump', 0.9); sfx('pop'); if (++n >= 4) clearInterval(t_); }, 700); toast('🤸 跳～跳～跳～'); if (daily('bounce')) addLove(1); return; }
+    case 'bounce': return actTramp(o, gy, daily);
     case 'ramen': me().av.emote('eat', 2.2); sfx('sizzle'); setTimeout(() => toast(`🍜 ${pick(['熱騰騰的拉麵，湯頭好濃', '加一顆溏心蛋', '吃到滿頭大汗，好過癮'])}`, 3500), 800); if (daily('ramen')) addLove(2); return;
     case 'soak': return useSeat({ y: u.y, pose: 'sit', name: '泡湯', soak: 1 }, o, gy);
     case 'piano': return usePiano(o, gy);
     case 'xtree': me().av.emote('cheer', 1.2); burst('star', new THREE.Vector3(o.x, gy + 2.4, o.z), 14, 0.8); sfx('chime'); toast(`🎄 ${pick(['樹上的星星閃了一下', '聖誕球映著你們兩個的臉', '許一個聖誕願望吧'])}`); if (daily('xtree')) addLove(1); return;
     case 'treat': me().av.emote('eat', 1.4); toast(`🍬 ${pick(['甜甜的，是聖誕節的味道', '捨不得吃，只咬了一小口', '分一半給另一半'])}`); if (daily('treat')) addLove(1); return;
   }
+}
+/* ---------- 彈跳床：跳上床面、在上面一直彈、跳下來 ---------- */
+const TRAMP = { T: 0.95, H: 0.85 };
+function trampH(slot) { const t = ((Date.now() / 1000 + slot * TRAMP.T * 0.5) % TRAMP.T) / TRAMP.T, h = 4 * TRAMP.H * t * (1 - t); return h < 0.06 ? h - 0.07 * (1 - h / 0.06) : h; } /* 拋物線；落到床面時往下陷 7 公分 */
+const _rc = new THREE.Raycaster();
+function trampMat(o, gy) { /* 床面高度：從正上方往下打一條線，打到彈跳床的網面 */
+  const obj = decorObjs.find(m => Math.hypot(m.position.x - o.x, m.position.z - o.z) < 0.05); if (!obj) return gy + 0.6;
+  obj.updateMatrixWorld(true); _rc.set(new THREE.Vector3(o.x, gy + 5, o.z), new THREE.Vector3(0, -1, 0)); const hit = _rc.intersectObject(obj, true)[0]; return hit ? hit.point.y : gy + 0.6;
+}
+function actTramp(o, gy, daily) {
+  const y = trampMat(o, gy), ry = o.ry || 0, lx = Math.cos(ry), lz = -Math.sin(ry), two = duo();
+  /* 兩個人：一左一右，不會撞在一起 */
+  const at = i => two ? [o.x + lx * (i ? 0.42 : -0.42), o.z + lz * (i ? 0.42 : -0.42)] : [o.x, o.z];
+  const put = (c, i) => { const [x, z] = at(i); seat(c, x, y, z, ry + Math.PI, 'stand'); c.hop = Math.max(0.5, y - gy + 0.35); };
+  actGo(() => { put(me(), myIdx() === 1 ? 1 : 0); if (two && !you().remote) put(you(), 1); }, 250);
+  const on = () => localChars().forEach(c => { if (!c.walkIn && !c.glide) c.bouncing = true; });
+  let n = 0, last = 0;
+  beginAct('bounce', '🤸 彈跳床', '跳～跳～跳～ 越跳越高！', {
+    focus: () => new THREE.Vector3(o.x, y + 1.3, o.z), back: [o.x - Math.sin(ry) * 2.2, o.z - Math.cos(ry) * 2.2], camYaw: ry + Math.PI, camPitch: 0.25, near: () => 1.05, hop: Math.max(0.5, y - gy + 0.35),
+    update() { on(); const ph = Math.floor((Date.now() / 1000) / TRAMP.T); if (me().bouncing && ph !== last) { last = ph; n++; sfx('pop'); if (n === 6 && daily('bounce')) { addLove(1); msg(two ? '兩個人一起跳，床面晃得好厲害！' : '跳得好高，好像要飛起來了！'); } } },
+    btns: [{ t: '翻個跟斗', main: true, fn: () => { me().spinT = 0.6; sfx('chime'); } }],
+  });
 }
 /* 坐下：可以一直坐著發呆；搖椅會慢慢搖 */
 function useSeat(u, o, gy) {
@@ -4327,5 +4357,5 @@ if (window.visualViewport) {
   if (visitParam.length) setupVisit();
   else if (pairParam) setupPairSplash();
   window.__booted = true;
-  window.__nest = { npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
+  window.__nest = { drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
 })();

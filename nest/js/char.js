@@ -390,7 +390,7 @@ export class Avatar {
     if ((w = s('lean', !!this.leanSide))) this.twist('Spine1', V(0, 0, 1), -this.leanSide * 0.2 * w);
     const osc = Math.sin(et * 14);
     if ((w = s('wave', e === 'wave'))) { this.aim(R, RF, V(-0.92, 0.38, 0.12), w); this.aim(RF, RH, V(-0.35 + osc * 0.4, 1, 0.25), w); }
-    if ((w = s('cheer', e === 'cheer' || e === 'jump'))) { this.aim(R, RF, V(-0.85, 0.55, 0.1), w); this.aim(RF, RH, V(-0.45, 1, 0.1), w); this.aim(L, LF, V(0.85, 0.55, 0.1), w); this.aim(LF, LH, V(0.45, 1, 0.1), w); }
+    if ((w = s('cheer', e === 'cheer' || e === 'jump' || this.tramp))) { /* 彈跳床在空中：雙手舉高 */ this.aim(R, RF, V(-0.85, 0.55, 0.1), w); this.aim(RF, RH, V(-0.45, 1, 0.1), w); this.aim(L, LF, V(0.85, 0.55, 0.1), w); this.aim(LF, LH, V(0.45, 1, 0.1), w); }
     if (e === 'jump' || e === 'cheer') by += Math.abs(Math.sin(et * (e === 'jump' ? 7 : 6))) * (e === 'jump' ? 0.3 : 0.15);
     if ((w = s('clap', e === 'clap'))) { const c = 0.35 + Math.sin(et * 18) * 0.25; this.aim(R, RF, V(-0.3, -0.25, 1), w); this.aim(RF, RH, V(c, 0.25, 1), w); this.aim(L, LF, V(0.3, -0.25, 1), w); this.aim(LF, LH, V(-c, 0.25, 1), w); }
     // 抱抱：兩手繞到對方背後（真的抱住）；沒有對方時才用原本的姿勢
