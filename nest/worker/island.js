@@ -34,6 +34,13 @@ function cleanQA(qa) {
   }
   return o;
 }
+function mergeNpc(a, b) { /* 兩支手機的島民進度合併：好感度取大的、同一天的委託進度取大的、做完的一直是做完的（不會被舊的蓋回去） */
+  a = a && typeof a === 'object' ? a : {}; b = b && typeof b === 'object' ? b : {}; const aff = { ...(a.aff || {}) };
+  for (const [k, v] of Object.entries(b.aff || {})) aff[k] = Math.max(aff[k] || 0, v || 0);
+  const ra = a.req || {}, rb = b.req || {}, day = Math.max(ra.day || 0, rb.day || 0), la = ra.day === day ? ra.list || {} : {}, lb = rb.day === day ? rb.list || {} : {}, list = {};
+  for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) { const x = la[k] || {}, y = lb[k] || {}; list[k] = { k: x.k || y.k, n: Math.max(x.n || 0, y.n || 0), done: x.done || y.done ? 1 : 0, seen: x.seen || y.seen ? 1 : 0 }; }
+  return { aff, req: { day, list } };
+}
 function cleanSave(s, withQA) {
   const o = {}; if (!s || typeof s !== 'object') return o;
   if (withQA && s.qa) o.qa = cleanQA(s.qa); /* 問答只在建立小島時整份帶上來；之後一律用 qa 訊息一題一題合併，兩個人同時回答也不會蓋掉 */
@@ -253,6 +260,7 @@ export class Island {
       case 'save': {
         if (!owner || !m.keys || typeof m.keys !== 'object') return;
         const keys = cleanSave(m.keys); if (!Object.keys(keys).length) return;
+        if (keys.npc) keys.npc = mergeNpc(this.save.npc, keys.npc);
         Object.assign(this.save, keys); await this.persist('save');
         if (keys.names) for (const x of this.sessions.values()) if (x.role === 0 || x.role === 1) x.name = this.save.names[x.role];
         if (keys.looks) for (const x of this.sessions.values()) if (x.role === 0 || x.role === 1) x.look = this.save.looks[x.role];
