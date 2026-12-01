@@ -532,35 +532,44 @@ function smoothPath(pts) { const clear = (a, b) => { const L = Math.hypot(b[0] -
   const out = [pts[0]]; let i = 0; while (i < pts.length - 1) { let j = pts.length - 1; while (j > i + 1 && !clear(pts[i], pts[j])) j--; out.push(pts[j]); i = j; } return out; }
 function signTex(text) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#7a5434'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#f6ead2'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 34); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 async function buildPaths(S, W) { const _t0 = performance.now();
-  const stones = [], lamps = [], signs = [], paths = [];
-  for (const [name, tx, tz] of pathDests()) {
-    const raw = astar(HUB.x, HUB.z, tx, tz); if (!raw) continue; const P = smoothPath(raw); paths.push({ name, pts: P });
-    let acc = 0, lampAcc = 6, k = 0;
-    for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
-      for (let d = (0.55 - acc % 0.55); d < L; d += 0.62) { const x = ax + ux * d, z = az + uz * d; if (Math.hypot(x - HUB.x, z - HUB.z) < 1.2 || Math.abs(x) < 1.0 && z < 9) continue; k++; const side = (k % 2 ? 0.22 : -0.22); stones.push([x - uz * side, z + ux * side, k * 1.3, 0.85 + (k % 3) * 0.08]); }
-      acc += L; lampAcc += L; if (lampAcc > 13 && L > 2) { lampAcc = 0; const x = (ax + bx) / 2 - uz * 1.1, z = (az + bz) / 2 + ux * 1.1; if (!blocked(x, z, 0.3, CIRCLES, BOXES)) { lamps.push([x, z]); CIRCLES.push([x, z, 0.12]); } } }
-    /* 路口的指示牌：在路的第一段旁邊，朝路口 */
-    const [ax, az] = P[0], [bx, bz] = P[Math.min(2, P.length - 1)], ang = Math.atan2(bx - ax, bz - az); signs.push({ name, x: ax + Math.sin(ang) * 2.2 + Math.cos(ang) * 0.9, z: az + Math.cos(ang) * 2.2 - Math.sin(ang) * 0.9, ang });
+  /* 像真的路網一樣：最近的地方先從庭院路口拉一條主路，其他地方從「離它最近的那條路」分岔出去（不會十條路從同一個點並排散開，滿地石頭） */
+  const paths = [], segDist = (x, z) => { let best = null, bd = 1e9; for (const pa of paths) for (let s2 = 0; s2 < pa.pts.length - 1; s2++) { const [ax, az] = pa.pts[s2], [bx, bz] = pa.pts[s2 + 1], ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz || 1, k = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / L2)), px = ax + ux * k, pz = az + uz * k, dd = Math.hypot(px - x, pz - z); if (dd < bd) { bd = dd; best = [px, pz]; } } return [best, bd]; };
+  const dests = pathDests().map(([name, x, z]) => ({ name, x, z })).sort((a, b) => Math.hypot(a.x - HUB.x, a.z - HUB.z) - Math.hypot(b.x - HUB.x, b.z - HUB.z));
+  for (const d of dests) {
+    let [st, sd] = segDist(d.x, d.z); const hd = Math.hypot(d.x - HUB.x, d.z - HUB.z); if (!st || hd < sd + 3) st = [HUB.x, HUB.z]; /* 從庭院路口出發比較近就從路口出發 */
+    const raw = astar(st[0], st[1], d.x, d.z); if (!raw) continue; const P = smoothPath(raw); P[0] = st; paths.push({ name: d.name, pts: P, at: st });
   }
-  /* 每一家門口：接一條小路到最近的大路（不放指示牌） */
+  /* 每一家門口：接一條小路到最近的路（不放指示牌） */
   for (const [id, h] of Object.entries(VILLAGE)) {
-    const d = doorOf(h, 1.1); let best = null, bd = 1e9;
-    for (const pa of paths) for (let s2 = 0; s2 < pa.pts.length - 1; s2++) { const [ax, az] = pa.pts[s2], [bx, bz] = pa.pts[s2 + 1], ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz || 1, k = Math.max(0, Math.min(1, ((d.x - ax) * ux + (d.z - az) * uz) / L2)), px = ax + ux * k, pz = az + uz * k, dd = Math.hypot(px - d.x, pz - d.z); if (dd < bd) { bd = dd; best = [px, pz]; } }
-    if (!best || bd < 1.5) continue; const raw = astar(d.x, d.z, best[0], best[1]); if (!raw) continue; const P = smoothPath(raw); P[0] = [d.x, d.z]; paths.push({ name: id, lane: true, pts: P });
-    let k = 0; for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
-      for (let dd = 0.3; dd < L; dd += 0.66) { k++; const side = (k % 2 ? 0.2 : -0.2); stones.push([ax + ux * dd - uz * side, az + uz * dd + ux * side, k * 1.7, 0.8 + (k % 3) * 0.07]); } }
+    const d = doorOf(h, 1.1), [best, bd] = segDist(d.x, d.z); if (!best || bd < 1.5) continue;
+    const raw = astar(d.x, d.z, best[0], best[1]); if (!raw) continue; const P = smoothPath(raw); P[0] = [d.x, d.z]; P[P.length - 1] = best; paths.push({ name: id, lane: true, pts: P.reverse(), at: best });
   }
   W.paths = paths; W.pathMs = Math.round(performance.now() - _t0);
+  /* 石頭：沿著路一顆一顆鋪；兩條路交會的地方不重複鋪（附近 0.5 公尺已經有就跳過） */
+  const stones = [], grid = new Map(), gk = (x, z) => Math.round(x / 0.5) + ',' + Math.round(z / 0.5), near = (x, z) => { const i0 = Math.round(x / 0.5), j0 = Math.round(z / 0.5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get((i0 + a) + ',' + (j0 + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < 0.5) return true; return false; };
+  for (const pa of paths) { let k = 0; const P = pa.pts, gap = pa.lane ? 0.66 : 0.62, sd = pa.lane ? 0.2 : 0.22;
+    for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
+      for (let d = 0.3; d < L; d += gap) { const x = ax + ux * d, z = az + uz * d; if (Math.hypot(x - HUB.x, z - HUB.z) < 1.2 || Math.abs(x) < 1.0 && z < 9) continue; k++; const side = k % 2 ? sd : -sd, sx = x - uz * side, sz = z + ux * side; if (near(sx, sz)) continue;
+        stones.push([sx, sz, k * 1.3, 0.85 + (k % 3) * 0.08]); const key = gk(sx, sz); (grid.get(key) || grid.set(key, []).get(key)).push([sx, sz]); } } }
   await scatter(S, 'round-path-stone-4130f3', stones, { yOff: 0.004 }); /* 每顆石頭貼著地面（山坡、沙灘不會埋進去或浮起來） */
+  /* 路燈：大路旁每 15 公尺一盞，離所有的路都至少 1 公尺（不會站在別條路上），兩盞之間至少 6 公尺 */
+  const lamps = [];
+  for (const pa of paths) { if (pa.lane) continue; let acc = 7; const P = pa.pts;
+    for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
+      for (let d = 0; d < L; d += 0.5) { acc += 0.5; if (acc < 15) continue; for (const side of [1.15, -1.15]) { const x = ax + ux * d - uz * side, z = az + uz * d + ux * side; if (segDist(x, z)[1] < 1.0 || blocked(x, z, 0.4, CIRCLES, BOXES) || lamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 6)) continue; lamps.push([x, z]); CIRCLES.push([x, z, 0.15]); acc = 0; break; } } } }
   const post = toon('#6b4a2e'), lampM = new THREE.MeshToonMaterial({ color: '#ffe3a0', emissive: '#ffb040', emissiveIntensity: 0, gradientMap: null });
   W.pathLamps = lamps.map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, standH(x, z), z); const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.7, 6), post); p2.position.y = 0.85; g.add(p2);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.12, 6), post); cap.position.y = 1.92; g.add(cap); const lt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), lampM); lt.position.y = 1.76; g.add(lt); S.add(g); return g; });
   W.pathLampMat = lampM;
-  /* 指示牌：同一個路口太近的就合在一起（往上疊） */
-  const groups = []; signs.forEach(sg => { const gg = groups.find(G => Math.hypot(G.x - sg.x, G.z - sg.z) < 2.2); if (gg) gg.items.push(sg); else groups.push({ x: sg.x, z: sg.z, items: [sg] }); });
-  groups.forEach(G => { if (blocked(G.x, G.z, 0.25, CIRCLES, BOXES)) return; const g = new THREE.Group(); g.position.set(G.x, standH(G.x, G.z), G.z); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.2 + G.items.length * 0.3, 6), post); pole.position.y = (1.2 + G.items.length * 0.3) / 2; g.add(pole);
-    G.items.forEach((it, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.04), new THREE.MeshBasicMaterial({ map: signTex(it.name + ' ›') })); b.position.set(0, 1.0 + i * 0.3, 0); b.rotation.y = it.ang - Math.PI / 2; b.translateX(0.4); g.add(b); });
-    CIRCLES.push([G.x, G.z, 0.12]); S.add(g); });
+  /* 指示牌：每個分岔口一支，插在路口旁邊「離所有路都 1.4 公尺以上」的空地（牌子在頭的高度，不能伸到路上） */
+  const forks = []; for (const pa of paths) { if (pa.lane) continue; const [ax, az] = pa.pts[0], nx = pa.pts[Math.min(2, pa.pts.length - 1)], ang = Math.atan2(nx[0] - ax, nx[1] - az); const f = forks.find(F => Math.hypot(F.x - ax, F.z - az) < 2); if (f) f.items.push({ name: pa.name, ang }); else forks.push({ x: ax, z: az, items: [{ name: pa.name, ang }] }); }
+  W.signs = [];
+  for (const F of forks) { let best = null, bc = 0;
+    for (const r of [1.8, 2.3, 2.8, 3.4, 4.0]) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, x = F.x + Math.cos(a) * r, z = F.z + Math.sin(a) * r, c = segDist(x, z)[1]; if (c < 1.4 || blocked(x, z, 0.5, CIRCLES, BOXES) || groundH(x, z) < 0.12 || (Math.abs(x) < 3.2 && z > -4.5 && z < 10.8) || (Math.abs(x - BEACH.walk.x) < BEACH.walk.w + 1.3 && z > BEACH.walk.z0 - 1 && z < BEACH.deck.z1 + 1)) continue; /* 也不放在小木屋前面的步道、海邊木棧道上 */ if (c > bc) { bc = c; best = [x, z]; } }
+    if (!best) continue; const [gx, gz] = best, n = F.items.length, g = new THREE.Group(); g.position.set(gx, standH(gx, gz), gz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.3 + n * 0.28, 6), post); pole.position.y = (1.3 + n * 0.28) / 2; g.add(pole);
+    F.items.forEach((it, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.22, 0.04), new THREE.MeshBasicMaterial({ map: signTex(it.name + ' ›') })); b.position.set(0, 1.05 + i * 0.28, 0); b.rotation.y = it.ang - Math.PI / 2; b.translateX(0.36); g.add(b); });
+    CIRCLES.push([gx, gz, 0.5]); /* 連牌子一起算：走路不會擦過牌子 */ S.add(g); W.signs.push(g); }
 }
 export function tickPaths(W, night) { if (W?.pathLampMat) { const v = night ? 1.6 : 0; if (W.pathLampMat.emissiveIntensity !== v) W.pathLampMat.emissiveIntensity = v; } }
 export function tickYoga(W, t) { if (!W?.yoga) return; W.yoga.curtains.forEach(c => { const P = c.geometry.attributes.position, b = c.userData.base; for (let i = 0; i < P.count; i++) { const y = b[i * 3 + 1], k = Math.min(1, -y / 2.4); P.setZ(i, b[i * 3 + 2] + Math.sin(t * 1.3 + c.userData.ph + b[i * 3] * 2) * 0.14 * k * k); } P.needsUpdate = true; }); }

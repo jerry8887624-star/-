@@ -45,6 +45,8 @@ export function createWeatherFX(S) {
   const rb = new THREE.Group(); ['#ff5a5a', '#ffa64a', '#ffe45a', '#7ad86a', '#5ab4ff', '#6a7aff', '#b47aff'].forEach((c, i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(150 - i * 3.2, 1.7, 6, 64, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, fog: false, depthWrite: false })); rb.add(m); });
   rb.position.set(-20, -18, 210); S.add(rb);
   const st = { rain: 0, snow: 0, cloud: 0, rainbow: 0, cover: 0 };
+  /* 雨雪是固定在世界裡的（不會跟著人走）；飄出身邊這個範圍就從另一邊補回來 */
+  const wrap = (v, c, half) => c + ((((v - c + half) % (half * 2)) + half * 2) % (half * 2)) - half;
   return {
     st,
     // w：weatherAt 的結果；P：角色位置；night：0～1；out：在屋外
@@ -59,14 +61,14 @@ export function createWeatherFX(S) {
       g.visible = out; if (!P) return;
       // 雨
       rain.visible = st.rain > 0.02; rain.material.opacity = 0.55 * st.rain;
-      if (rain.visible) for (let i = 0; i < RN; i++) { const d = rdat[i]; d[1] -= dt * 22; if (d[1] < 0) { d[1] += 24; d[0] = Math.random() * 44 - 22; d[2] = Math.random() * 44 - 22; } const x = P.x + d[0], y = d[1], z = P.z + d[2]; rpos.set([x, y, z, x + 0.05, y + 0.7, z], i * 6); }
+      if (rain.visible) for (let i = 0; i < RN; i++) { const d = rdat[i]; d[1] -= dt * 22; if (d[1] < 0) { d[1] += 24; d[0] = Math.random() * 44 - 22; d[2] = Math.random() * 44 - 22; } const x = wrap(d[0], P.x, 22), y = d[1], z = wrap(d[2], P.z, 22); rpos.set([x, y, z, x + 0.05, y + 0.7, z], i * 6); }
       rgeo.attributes.position.needsUpdate = true;
-      const dots = (o, on, fall, sway) => { o.m.visible = on > 0.02; o.m.material.opacity = 0.9 * on; if (!o.m.visible) return; const a = o.m.geometry.attributes.position; o.d.forEach((d, i) => { d[1] -= dt * fall; d[3] += dt; if (d[1] < 0) { d[1] += 16; d[0] = Math.random() * 40 - 20; d[2] = Math.random() * 40 - 20; } a.setXYZ(i, P.x + d[0] + Math.sin(d[3]) * sway, d[1], P.z + d[2] + Math.cos(d[3] * 0.7) * sway); }); a.needsUpdate = true; };
+      const dots = (o, on, fall, sway) => { o.m.visible = on > 0.02; o.m.material.opacity = 0.9 * on; if (!o.m.visible) return; const a = o.m.geometry.attributes.position; o.d.forEach((d, i) => { d[1] -= dt * fall; d[3] += dt; if (d[1] < 0) { d[1] += 16; d[0] = Math.random() * 40 - 20; d[2] = Math.random() * 40 - 20; } a.setXYZ(i, wrap(d[0], P.x, 20) + Math.sin(d[3]) * sway, d[1], wrap(d[2], P.z, 20) + Math.cos(d[3] * 0.7) * sway); }); a.needsUpdate = true; };
       dots(snow, st.snow, 1.4, 0.6);
       dots(petals, w.season.k === 'spring' && w.kind !== 'rain' ? 1 : 0, 0.8, 1.2);
       dots(leaves, w.season.k === 'autumn' && w.kind !== 'rain' ? 1 : 0, 1.0, 1.4);
       // 螢火蟲：夏天晚上，在草地上飄
-      flies.m.visible = w.season.k === 'summer' && night > 0.5 && w.kind !== 'rain'; if (flies.m.visible) { const a = flies.m.geometry.attributes.position; flies.d.forEach((d, i) => { d[3] += dt * 0.6; a.setXYZ(i, P.x + d[0] + Math.sin(d[3] * 1.3) * 1.2, 0.8 + (d[1] % 2.5) + Math.sin(d[3] * 2) * 0.3, P.z + d[2] + Math.cos(d[3]) * 1.2); }); a.needsUpdate = true; flies.m.material.opacity = 0.6 + Math.sin(performance.now() / 300) * 0.3; }
+      flies.m.visible = w.season.k === 'summer' && night > 0.5 && w.kind !== 'rain'; if (flies.m.visible) { const a = flies.m.geometry.attributes.position; flies.d.forEach((d, i) => { d[3] += dt * 0.6; a.setXYZ(i, wrap(d[0], P.x, 20) + Math.sin(d[3] * 1.3) * 1.2, 0.8 + (d[1] % 2.5) + Math.sin(d[3] * 2) * 0.3, wrap(d[2], P.z, 20) + Math.cos(d[3]) * 1.2); }); a.needsUpdate = true; flies.m.material.opacity = 0.6 + Math.sin(performance.now() / 300) * 0.3; }
       // 彩虹
       rb.children.forEach(m => { m.material.opacity = 0.32 * st.rainbow * (1 - night); }); rb.visible = st.rainbow > 0.01;
       // 天色：陰天、下雨變暗變灰；地上積雪

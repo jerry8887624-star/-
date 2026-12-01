@@ -1962,9 +1962,16 @@ function shareSave() {
 function snapSent() { MP.sent = {}; for (const k of SHARED) MP.sent[k] = JSON.stringify(st[k] ?? null); MP.sent.love = JSON.stringify(st.love); }
 // 這支手機自己的設定（名字、樣子、教學、音樂…）不能被另一半的存檔蓋掉
 const MINE = ['npcHi', 'npcMet', 'yogaDay', 'yogaN', 'freeTip', 'useDay', 'lhDay', 'tentDay', 'notesRead', 'qaSeen', 'miniDay', 'capToast', 'sleptDay', 'sweetDay', 'festSeen', 'myName', 'myLook', 'ctrl', 'tut', 'music', 'track', 'low', 'amb', 'run', 'flash', 'where', 'noteSeen', 'awaySeen', 'surpriseSeen', 'annivSeen', 'pushOn', 'visitDays', 'lastDayHere', 'ui', 'bgMusic', 'qch'];
+function mergeNpc(a, b) { /* 兩支手機的島民進度合併：好感度取大的、同一天的委託進度取大的、做完的一直是做完的（不會被舊的蓋回去） */
+  a = a && typeof a === 'object' ? a : {}; b = b && typeof b === 'object' ? b : {}; const aff = { ...(a.aff || {}) };
+  for (const [k, v] of Object.entries(b.aff || {})) aff[k] = Math.max(aff[k] || 0, v || 0);
+  const ra = a.req || {}, rb = b.req || {}, day = Math.max(ra.day || 0, rb.day || 0), la = ra.day === day ? ra.list || {} : {}, lb = rb.day === day ? rb.list || {} : {}, list = {};
+  for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) { const x = la[k] || {}, y = lb[k] || {}; list[k] = { k: x.k || y.k, n: Math.max(x.n || 0, y.n || 0), done: x.done || y.done ? 1 : 0, seen: x.seen || y.seen ? 1 : 0 }; }
+  return { aff, req: { day, list } };
+}
 function applySave(keys, first) {
   const qaBefore = keys.qa || (first && st.qa) ? JSON.parse(JSON.stringify(st.qa || {})) : null;
-  for (const [k, v] of Object.entries(keys)) { if (k === 'diary' && !first) continue; if (MINE.includes(k) || k === 'day') continue; if (k === 'qa') { st.qa = { ...(st.qa || {}), ...(v || {}) }; continue; } st[k] = v; }
+  for (const [k, v] of Object.entries(keys)) { if (k === 'diary' && !first) continue; if (MINE.includes(k) || k === 'day') continue; if (k === 'npc') { st.npc = mergeNpc(st.npc, v); continue; } if (k === 'qa') { st.qa = { ...(st.qa || {}), ...(v || {}) }; continue; } st[k] = v; }
   if (qaBefore) qaAfterSync(qaBefore, keys.qa || {}, first);
   if (keys.looks) [0, 1].forEach(i => { if (st.looks[i]) chars[i].av.setLook(st.looks[i]); });
   if ('castles' in keys) showCastles();
@@ -2299,7 +2306,7 @@ function openQuests() {
   const rows = list.map(q => { const d = QUESTS.find(x => x[0] === q.k), ok = q.n >= d[2]; return `<div class="quest ${ok ? 'ok' : ''}"><span class="q-e">${ok ? '✅' : '⬜'}</span><b>${esc(d[1])}</b><span class="q-r">+${QUEST_COIN} 🪙</span><small>${q.n}/${d[2]}</small><div class="bar"><i style="width:${q.n / d[2] * 100}%"></i></div></div>`; }).join('');
   /* 島民的委託：誰拜託了什麼、好感度 */
   const N = MP.role === 'g' ? null : npcSt();
-  const folks = N ? NPCS.map(d => { const q = N.req.list[d.id], r = reqOf(d.id, st.day), lv = affLevel(N.aff[d.id] || 0), st2 = !q || !r ? '' : q.done ? '✅ 完成' : !q.seen ? '❗ 有事拜託' : q.n >= r[1] ? '✅ 回去回報' : `📌 ${q.n}/${r[1]}`;
+  const folks = N ? NPCS.map(d => { const q = N.req.list[d.id], r = reqOf(d.id, st.day), lv = affLevel(N.aff[d.id] || 0), st2 = !q || !r ? '' : q.done ? '✅ 完成' : q.n >= r[1] ? '✅ 回去回報' : !q.seen ? '❗ 有事拜託' : `📌 ${q.n}/${r[1]}`;
     return `<button type="button" class="quest folk ${q?.done ? 'ok' : ''}" data-npc="${d.id}"><span class="q-e">${d.icon}</span><b>${esc(d.name)}<small class="fh">${hearts(lv)}</small></b><span class="q-r">${st2}</span><small>${esc(q?.seen && r ? r[2] : `${d.job}・${AFF_LV[lv][1]}`)}</small></button>`; }).join('') : '';
   const ms = MILESTONES.map(([k, text, ok, coins, item]) => `<div class="quest ${st.rewards?.[k] ? 'ok' : ''}"><span class="q-e">${st.rewards?.[k] ? '🏆' : '🔒'}</span><b>${esc(text)}</b><span class="q-r">+${coins} 🪙</span><small>送「${esc(DECOR.find(d => d[0] === item)?.[1] || '')}」</small></div>`).join('');
   openDlg('📋 今日任務', `${MP.role === 'g' ? '' : `<button type="button" class="memo qa-entry${qaTodo() || qaUnseen() ? ' todo' : ''}" id="q-qa"><span class="ic">💞</span><b>今日問答${qaTodo() ? '' : qaUnseen() ? '・答案揭曉了！' : qaBoth(st.qa?.[twDate()]) ? ' ✓' : `・等 ${esc(partnerName())} 回答`}</b><small>${esc(qaQ(twDate())[1])}</small></button>`}<b class="sur-h">今天的驚喜</b>${surpriseListHtml()}<p class="muted"><span class="nw">${dateOfDay(st.day).getUTCMonth() + 1} 月 ${dateOfDay(st.day).getUTCDate()} 日 週${WEEK[dateOfDay(st.day).getUTCDay()]}</span>・<span class="nw">小島第 ${islandDays()} 天</span>・${festToday() ? `<span class="nw">${festToday().icon} ${festToday().name}</span>・` : ''}<span class="nw">${s.icon} ${s.name}</span>・<span class="nw">${w.icon || '☀️'} ${w.name}</span></p>${rows}<p class="muted">三個都完成再加 ${QUEST_BONUS} 🪙 和甜蜜值，明天會換新的任務。</p>${folks ? `<b class="sur-h">🏘️ 島民的委託</b>${folks}` : ''}<b class="sur-h">🏆 收藏獎勵</b>${ms}<button type="button" class="primary" id="q-shop">🪙 ${st.coins || 0} → 去買擺設</button>`);
@@ -2639,11 +2646,11 @@ function npcSt() {
 }
 const npcDef = id => NPCS.find(d => d.id === id);
 /* 名字旁邊的小記號：❗ 有新的委託、✅ 委託做完了可以回報 */
-function npcBadge(id) { if (MP.role === 'g' || !started()) return ''; const q = npcSt().req.list[id], r = reqOf(id, st.day); if (!q || !r || q.done) return ''; return !q.seen ? ' ❗' : q.n >= r[1] ? ' ✅' : ''; }
+function npcBadge(id) { if (MP.role === 'g' || !started()) return ''; const q = npcSt().req.list[id], r = reqOf(id, st.day); if (!q || !r || q.done) return ''; return q.n >= r[1] ? ' ✅' : !q.seen ? ' ❗' : ''; }
 /* 做了島上的活動：接下的委託往前推 */
 function npcQuest(k, n) {
   if (MP.role === 'g') return; const N = npcSt(); let ch = false;
-  for (const d of NPCS) { const q = N.req.list[d.id], r = reqOf(d.id, st.day); if (!q || !r || q.done || !q.seen || q.k !== k || q.n >= r[1]) continue;
+  for (const d of NPCS) { const q = N.req.list[d.id], r = reqOf(d.id, st.day); if (!q || !r || q.done || q.k !== k || q.n >= r[1]) continue; /* 還沒去接也算：先做了，之後去找他就能直接回報 */
     q.n = Math.min(r[1], q.n + n); ch = true; if (q.n >= r[1]) setTimeout(() => toast(`${d.icon} ${d.name}的委託完成了！回去跟${d.name}說一聲吧`, 4500, () => goNpc(d.id)), 900); }
   if (ch) save();
 }
@@ -2685,8 +2692,8 @@ function openNpc(id) {
   let reqHtml = '';
   if (!guest && q && r) {
     if (q.done) reqHtml = `<div class="npc-req done">✅ 今天的委託完成了，謝謝你們！</div>`;
-    else if (!q.seen) reqHtml = `<div class="npc-req new"><b>❗ ${esc(d.name)}有事拜託你們</b><p>「${esc(r[2])}」</p><button type="button" class="primary" id="npc-take">好，交給我們</button></div>`;
     else if (q.n >= r[1]) reqHtml = `<div class="npc-req ready"><b>✅ 委託完成了</b><p>${esc(r[2])}</p><button type="button" class="primary" id="npc-give">跟${esc(d.name)}說做好了</button></div>`;
+    else if (!q.seen) reqHtml = `<div class="npc-req new"><b>❗ ${esc(d.name)}有事拜託你們</b><p>「${esc(r[2])}」</p><button type="button" class="primary" id="npc-take">好，交給我們</button></div>`;
     else reqHtml = `<div class="npc-req"><b>📌 委託進行中　${q.n} / ${r[1]}</b><p>${esc(r[2])}</p></div>`;
   }
   openDlg(`${d.icon} ${d.name}`, `<p class="muted">${esc(d.job)}・${esc(npcNow(c))}</p>${affHtml}<p class="npc-say">「${esc(first ? `你好！我是${d.name}，是島上的${d.job}。以後請多多指教！` : line)}」</p>${reqHtml}<div class="row"><button type="button" class="ghost" value="close">掰掰</button><button type="button" class="${reqHtml && !q.done && (q.n >= r[1] || !q.seen) ? 'ghost' : 'primary'}" id="npc-hi">${hiDone ? '💬 再聊一句' : '👋 打招呼'}</button></div>`);
@@ -2694,7 +2701,7 @@ function openNpc(id) {
     if (guest) return; st.npcHi ||= {}; if (st.npcHi[id] !== st.day) { st.npcHi[id] = st.day; addLove(1, `跟${d.name}打了招呼`, 'npc_' + id); addAff(id, 2); save(); } };
   $('#npc-take')?.addEventListener('click', () => { q.seen = 1; save(); sfx('chime'); $('#dlg').close(); c.av.emote('agree', 1.6); showSay(c, '謝謝你們！做好了再回來找我喔。'); toast(`📌 接下${d.name}的委託：${r[2]}`, 4200, () => openQuests());
   });
-  $('#npc-give')?.addEventListener('click', () => { q.done = 1; $('#dlg').close(); sfx('chime'); c.av.emote('laugh', 2.2); npcFace(c, p.x, p.z, 6); showSay(c, r[3]);
+  $('#npc-give')?.addEventListener('click', () => { q.done = 1; q.seen = 1; $('#dlg').close(); sfx('chime'); c.av.emote('laugh', 2.2); npcFace(c, p.x, p.z, 6); showSay(c, r[3]);
     burst('heart', new THREE.Vector3(c.x, standH(c.x, c.z) + 2, c.z), 8); addCoins(25, `${d.name}的謝禮`); addLove(3, null, 'npcreq_' + id); addAff(id, 8); addMemo(d.icon, `幫${d.name}完成了委託：${r[2].replace(/[？?！!。].*$/, '')}`); save(); updateChips(); });
 }
 /* 走近正在忙的居民，偶爾會自己說一句話 */
@@ -3612,9 +3619,11 @@ async function drawSeason() {
   if (SEASON.on === want && (!want || SEASON.out)) { if (want && IN && !SEASON.in) await seasonIn(); return; }
   SEASON.loading = true; SEASON.on = want;
   [SEASON.out, SEASON.in].forEach(g => g?.parent?.remove(g)); SEASON.out = SEASON.in = null;
+  for (const c of SEASON.circ || []) { const i = CIRCLES.indexOf(c); if (i >= 0) CIRCLES.splice(i, 1); } SEASON.circ = []; delete grids.out; /* 節慶擺設的碰撞跟著擺設一起收起來 */
   if (want) {
     const g = new THREE.Group(), put = async (k, x, z, ry = 0, s = 1) => { const m = await load(k); if (!m) return; const o = cloneModel(m); o.position.set(x, standH(x, z), z); o.rotation.y = ry; o.scale.setScalar(s); g.add(o); return o; };
-    await Promise.all([put('xmas-fir-tree', -4.6, -2.3, 0.4, 1), put('garland-lamp-post-af02f0', -1.5, -2.2, 0, 0.7), put('garland-lamp-post-af02f0', 1.5, -2.2, 0, 0.7), put('candy-cane-path-markers-2310e4', -1.1, 0.4, Math.PI / 2), put('candy-cane-path-markers-2310e4', 1.1, 0.4, Math.PI / 2)]);
+    await Promise.all([put('xmas-fir-tree', -8.4, 2.2, 0.4, 1), put('garland-lamp-post-af02f0', -1.5, -2.2, 0, 0.7), put('garland-lamp-post-af02f0', 1.5, -2.2, 0, 0.7)]); /* 路中間的拐杖糖柱拿掉了（太擠、會穿過去） */
+    SEASON.circ = [[-8.4, 2.2, 0.55], [-1.5, -2.2, 0.15], [1.5, -2.2, 0.15]]; CIRCLES.push(...SEASON.circ); delete grids.out;
     OUT.add(g); SEASON.out = g; if (IN) await seasonIn();
   }
   SEASON.loading = false; tickSanta(0, true);

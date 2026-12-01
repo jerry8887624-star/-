@@ -22,7 +22,7 @@ const C = 0.5, HALF = 62, N = Math.round(HALF * 2 / C);
 let okG = null, cheap = null;
 const cellI = v => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / C))), cellV = i => -HALF + (i + 0.5) * C;
 function standOK(x, z) { return walkable(x, z) && !blocked(x, z, R_NPC, CIRCLES, BOXES); }
-function okAt(k) { if (!okG[k]) okG[k] = standOK(cellV(k % N), cellV(Math.floor(k / N))) ? 1 : 2; return okG[k] === 1; }
+function okAt(k) { if (!okG[k]) { const x = cellV(k % N), z = cellV(Math.floor(k / N)); okG[k] = walkable(x, z) && !blocked(x, z, R_NPC + 0.08, CIRCLES, BOXES) ? 1 : 2; } return okG[k] === 1; } /* 找路的格子多留一點邊，斜著走也不會擦過長椅、躺椅的角 */
 function markCheap(paths) {
   cheap = new Uint8Array(N * N);
   for (const p of paths || []) for (let s = 0; s < p.pts.length - 1; s++) { const [ax, az] = p.pts[s], [bx, bz] = p.pts[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.25);
