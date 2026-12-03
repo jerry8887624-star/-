@@ -65,7 +65,10 @@ function initSeats() {
     const r = pts.reduce((s2, q) => s2 + q[1], 0) / pts.length, horses = [];
     for (let i = 0; i < gaps.length; i++) { let a0 = gaps[i], a1 = gaps[(i + 1) % gaps.length]; if (a1 <= a0) a1 += Math.PI * 2; const a = (a0 + a1) / 2, tx = -Math.sin(a), tz = Math.cos(a);
       const wx = cx + Math.cos(a) * r + tx * 0.14, wz = cz + Math.sin(a) * r + tz * 0.14, y = surfaceY(mesh, wx, wz, 30); if (y == null) continue; /* 從木馬背上往下量：避開中間的柱子 */
-      const loc = mesh.worldToLocal(new THREE.Vector3(wx, y, wz)); horses.push({ a, local: loc, y, front: (Math.cos(a) * r) * Math.sin(FAIR.carousel.ry) + (Math.sin(a) * r) * Math.cos(FAIR.carousel.ry) }); }
+      /* 馬頭朝哪邊：背上面高起來的部分（脖子＋頭）在切線的哪一側；柱子在正中間，不算 */
+      let hs = 0; for (const q of pts) { let da = q[0] - a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > (a1 - a0) / 2) continue; const off = da * q[1]; if (q[2] > y + 0.12 && q[2] < y + 1.2 && Math.abs(off) > 0.1) hs += off; }
+      const head = hs >= 0 ? 1 : -1, bx = cx + Math.cos(a) * r - tx * 0.16 * head, bz = cz + Math.sin(a) * r - tz * 0.16 * head, by = surfaceY(mesh, bx, bz, 30) ?? y; /* 坐在柱子後面的馬鞍上（不是坐在脖子上） */
+      const loc = mesh.worldToLocal(new THREE.Vector3(bx, by, bz)); horses.push({ a, local: loc, y: by, head, front: (Math.cos(a) * r) * Math.sin(FAIR.carousel.ry) + (Math.sin(a) * r) * Math.cos(FAIR.carousel.ry) }); }
     horses.sort((p2, q) => q.front - p2.front); F.horses = horses; F.hPick = horses.slice(0, 2); }
 }
 /* ---------- 每一格：照時鐘轉 ---------- */
@@ -81,7 +84,7 @@ const _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export function seatOf(k, slot) {
   if (k === 'wheel' && F.gSeat) { const g = F.gondolas[F.gIdx]; g.updateMatrixWorld(true); g.localToWorld(_w.copy(F.gSeat[slot])); const ry = FAIR.wheel.ry + (slot ? -Math.PI / 2 : Math.PI / 2); return { x: _w.x, y: _w.y, z: _w.z, ry }; } /* 面對面坐 */
   if (k === 'cups' && F.cSeat) { const c = F.cupNodes[F.cIdx]; c.updateMatrixWorld(true); c.localToWorld(_w.copy(F.cSeat[slot])); const cp = c.getWorldPosition(new THREE.Vector3()); return { x: _w.x, y: _w.y, z: _w.z, ry: Math.atan2(cp.x - _w.x, cp.z - _w.z) }; }
-  if (k === 'carousel' && F.hPick?.[slot]) { const h = F.hPick[slot], m = F.hOuter.children[0]; m.updateMatrixWorld(true); m.localToWorld(_w.copy(h.local)); m.getWorldQuaternion(_q); _e.setFromQuaternion(_q, 'YXZ'); const cx = FAIR.carousel.x, cz = FAIR.carousel.z, ra = Math.atan2(_w.z - cz, _w.x - cx); return { x: _w.x, y: _w.y, z: _w.z, ry: Math.atan2(-Math.sin(ra), Math.cos(ra)) + (F.hDir || 0) }; } /* 沿著圓圈的方向騎（切線方向） */
+  if (k === 'carousel' && F.hPick?.[slot]) { const h = F.hPick[slot], m = F.hOuter.children[0]; m.updateMatrixWorld(true); m.localToWorld(_w.copy(h.local)); m.getWorldQuaternion(_q); _e.setFromQuaternion(_q, 'YXZ'); const cx = FAIR.carousel.x, cz = FAIR.carousel.z, ra = Math.atan2(_w.z - cz, _w.x - cx); return { x: _w.x, y: _w.y, z: _w.z, ry: Math.atan2(-Math.sin(ra), Math.cos(ra)) + (h.head < 0 ? Math.PI : 0) }; } /* 沿著圓圈的切線，臉朝馬頭那一邊 */
   return null;
 }
 /* 上車的地方（設施外面、站得到的地方） */
