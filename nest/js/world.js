@@ -397,7 +397,8 @@ function buildBeach(S, W) {
 }
 /* ---------- 地中海藍頂小教堂：木屋北邊面海的白色平台；可以一起敲鐘、在教堂門口許下約定、燭光晚餐 ---------- */
 const CD = dIn(5.6, -23.7); /* 教堂整塊往外搬 */
-export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 } }, CD);
+const BAR_RY = -Math.PI / 2;
+export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 }, bar: { x: 9.95, z: -21.9 } }, CD);
 function buildChapel(S, W) {
   const C = CHAPEL, T = C.terrace, jobs = [], y = LAND_Y - 0.02, white = toon('#f6f2ea'), whiteD = toon('#e6dfd2'), blue = toon('#3f74b8');
   /* 白色石板平台：一塊塊方磚（只比地面高 1 公分：人走上去、桌椅放上去都剛好踩在磚上，不會陷進去） */
@@ -416,9 +417,11 @@ function buildChapel(S, W) {
   const candle = new THREE.Group(); candle.position.set(C.table.x, LAND_Y + 0.75, C.table.z);
   jobs.push(one(S, 'taverna-table-set-6b4bc1', C.table.x, C.table.z, Math.PI / 2, 0.95).then(o => { W.taverna = o; if (!o) return; /* 桌面照椅子座面定高度；蠟燭放在量出來的桌面上（不會浮在半空） */
     const tb = o.getObjectByName('table'), ch = o.getObjectByName('chair-front'); if (!tb || !ch) return; const cp = ch.getWorldPosition(new THREE.Vector3()), seat = topAt(ch, cp.x, cp.z, LAND_Y + 2) ?? LAND_Y + 0.44;
-    fitTop(tb, seat + TABLE_OVER); C.table.seat = seat; candle.position.y = topAt(tb, C.table.x, C.table.z, LAND_Y + 2) ?? seat + TABLE_OVER; }));
+    fitTop(tb, seat + TABLE_OVER); C.table.seat = seat; candle.position.y = C.table.top = topAt(tb, C.table.x, C.table.z, LAND_Y + 2) ?? seat + TABLE_OVER; }));
   CIRCLES.push([C.table.x, C.table.z, 0.42]); const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 10), toon('#f8f2e4')); cb.position.y = 0.06; candle.add(cb);
   const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffc85a' })); fl.scale.y = 1.6; fl.position.y = 0.15; candle.add(fl); S.add(candle); W.candle = { g: candle, fl };
+  /* 燭光晚餐的小吧台：店員在這裡做菜，做好端到桌上 */
+  jobs.push(one(S, 'cafe-counter-d8b226', C.bar.x, C.bar.z, BAR_RY, 0.9).then(o => { W.chapelBar = o; })); BOXES.push([C.bar.x - 0.42, C.bar.z - 0.86, C.bar.x + 0.8, C.bar.z + 1.47]); /* 吧台（量過的範圍）走不過去 */
   /* 植物、燈 */
   jobs.push(one(S, 'bougainvillea-cb4728', C.x + 0.4, C.z + 2.35, 0, 0.6), one(S, 'bougainvillea-cb4728', 10.6 + CD[0], -26.9 + CD[1], 0.4, 0.55));
   jobs.push(one(S, 'olive-tree-3cb4a4', 13.4 + CD[0], -20.6 + CD[1], 1.2, 0.5, { col: 0.4 }), one(S, 'flowering-agave-84b67c', 11.8 + CD[0], -22.6 + CD[1], 0.6, 0.6, { col: 0.3 }));

@@ -11,6 +11,7 @@ import { weatherAt, seasonOf, createWeatherFX, umbrellaItem, snowmanMesh, SEASON
 import { initUpdates, showNewsOnce, APP_VER } from './update.js';
 import { Music, sfx, TRACKS, setBackgroundPlay } from './audio.js';
 import { icon, skyIcon } from './icons.js';
+import { makeWaiter, tickWaiters, cafeWaiter, cupOf, plateOf } from './waiter.js';
 import { Net, auth as savedAuth, saveAuth, serverAvailable, createIsland, pairIsland, peekIsland, peekPair } from './net.js';
 import { checkChat, CHAT_WHY, checkName, NAME_WHY } from './chatfilter.js';
 import { ANIME, renderFrame } from './post.js';
@@ -53,7 +54,7 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 const OUT = new THREE.Scene();
-let W = null, IN = null, scene = 'out';
+let W = null, IN = null, scene = 'out', CW = null, DW = null; /* CW 海邊咖啡館的店員、DW 燭光晚餐的店員 */
 const TREE = { x: -4.6, z: 4.8 }; // 兩個人一起種的愛情樹
 const WADE = shorePoint(SPOTS.sunbathe.x, SPOTS.sunbathe.z + 1.5); // 曬太陽前面、浪打得到的地方
 const PZ_AT = { x: 0, z: -2.5, y: 0.405 }; // 客廳茶几上
@@ -2026,6 +2027,12 @@ function onNet(m) {
   }
   if (m.t === 'pos') { const c = peerChar(m.id); if (!c) return; c.net = m; if (!c.seen) { c.seen = 1; c.x = m.x; c.z = m.z; c.ry = m.ry; } return; }
   if (m.t === 'emo') { const c = peerChar(m.id); if (!c) return; c.av.emote(m.k, m.d); if (m.k === 'kiss' || m.k === 'hug') burst('heart', headPos(c, 1.6), 5, 0.3); return; }
+  if (m.t === 'fx' && m.k === 'cafe') { const k = Math.floor(m.a / 10), sl = m.a % 10; if (CW && CAFE_COL[k] && !CW.pending(sl)) CW.order([{ slot: sl, make: () => cupOf(CAFE_COL[k]) }]); return; } /* 另一半點了飲料：這邊也看到店員端過去 */
+  if (m.t === 'fx' && m.k === 'cafex') { CW?.cancel(m.a); return; }
+  if (m.t === 'fx' && m.k === 'dine') { const k = Math.floor(m.a / 10), sl = m.a % 10, D = DINNER_MENU[k]; if (DW && D && !DW.pending(sl)) DW.order([{ slot: sl, make: () => plateOf(D[3]) }]); return; } /* 另一半點了菜：這邊也看到服務生端過去 */
+  if (m.t === 'fx' && m.k === 'dinex') { DW?.cancel(m.a); return; }
+  if (m.t === 'fx' && m.k === 'dbite') { const c = peerChar(m.id); if (c) bite(c, m.a); return; }
+  if (m.t === 'fx' && m.k === 'csip') { const c = peerChar(m.id); if (c) sip(c, m.a); return; }
   if (m.t === 'fx' && m.k === 'bell') { if (W?.bell) W.bell.userData.ring = 3.2; if (scene === 'out') sfx('chime'); return; } /* 另一半敲鐘：這邊也看得到、聽得到 */
   if (m.t === 'fx') { if (m.k === 'fw' && scene === 'out') launchFirework(!!m.a, true); if (m.k === 'sweet' && act?.id === 'bed') sweetNight(false); if (m.k === 'yg') { const c = peerChar(m.id); if (c) c.av.yoga = YOGA_POSES[m.a]?.[0] || null; } if (m.k === 'rare' && scene === 'out' && RARE[m.a]) rareStart(RARE[m.a].k, false); return; }
   if (m.t === 'boat') { if (W?.boat && !MP.driving) { MP.boatT = { x: m.x, z: m.z, ry: m.ry }; if (m.home) { W.boat.position.x = m.x; W.boat.position.z = m.z; W.boat.rotation.y = m.ry; MP.boatT = null; } } MP.boatAway = !m.home; return; }
@@ -2766,7 +2773,7 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta()); T += dt;
   if (!W) return;
   // 時間：一小時 = 36 秒
-  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
+  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); tickWaiters(dt); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
   const k = setTimeOfDay(W, OUT, preview.on ? 17.6 : act?.tod ?? st.tod, cam.position);
   if (ANIME) { W.hemi.color.lerp(_animeSky.set('#b9c4ff'), 0.45); W.hemi.groundColor.lerp(_animeGround.set('#e8b48a'), 0.4); W.hemi.intensity *= 1.06; W.sunL.color.lerp(_animeSun.set('#ffdcae'), 0.35); W.sunL.intensity *= 0.92; } /* 動畫風：陰影偏藍紫、陽光偏暖 */ /* act.tod：看夕陽時的夕陽預覽 */
   { const pp = me().av.root.position, gx = Math.round(pp.x / 3) * 3, gz = Math.round(pp.z / 3) * 3; W.sunL.target.position.set(gx, 0, gz); W.sunL.position.x += gx; W.sunL.position.z += gz; } /* 影子框跟著玩家 */
@@ -3530,19 +3537,32 @@ function actCotton() {
     end() { localChars().forEach(c => c.av.setItem(null)); } });
 }
 /* ---------- 海邊咖啡館：從椅子旁邊坐進去，點一杯飲料看海 ---------- */
-const CAFE_MENU = [['☕', '海鹽拿鐵', 20], ['🍋', '檸檬冰茶', 20], ['🍫', '熱可可', 20], ['🥤', '芒果冰沙', 25]];
+const CAFE_MENU = [['☕', '海鹽拿鐵', 20], ['🍋', '檸檬冰茶', 20], ['🍫', '熱可可', 20], ['🥤', '芒果冰沙', 25]], CAFE_COL = ['#c89a6a', '#f3d35a', '#6a3a22', '#ffb340'], CAFE_TASTE = [['香香的', '奶泡好綿'], ['冰冰涼涼', '酸酸甜甜'], ['暖暖的', '甜甜的'], ['冰冰涼涼', '好濃的芒果味']]; /* 每一杯的形容詞跟飲料本身對得上（冰的不會說好暖） */
+/* 喝一口：把桌上自己那杯拿起來喝，喝完放回桌上原位 */
+function sip(c, slot) { const cup = CW?.onTable(slot); if (!cup || cup.userData.sipping) return false; cup.userData.sipping = 1; cup.visible = false; const h = cupOf(cup.userData.col); h.position.set(0, -0.05, 0.08); c.av.setItem(h); c.av.emote('eat', 1.4);
+  setTimeout(() => { c.av.setItem(null); cup.visible = true; cup.userData.sipping = 0; }, 1500); return true; }
 function cupItem(c) { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.11, 10), toon('#f7f2e8')); b.position.set(0, 0, 0.08); g.add(b); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 10), toon(c)); t.position.set(0, 0.051, 0.08); g.add(t); return g; }
 function actCafe() {
   const F = fairParts(), ti = 0, T = FAIR.tables[ti], two = duo(), chairs = [F.chairs?.[ti * 2], F.chairs?.[ti * 2 + 1]];
   const seatAt = i => { const o = chairs[i], cz = T.z + (i ? 0.62 : -0.62), y = (() => { if (!o) return standH(T.x, cz) + 0.45; o.updateMatrixWorld(true); _rc.set(new THREE.Vector3(T.x, standH(T.x, cz) + 3, cz), new THREE.Vector3(0, -1, 0)); const h = _rc.intersectObject(o, true)[0]; return h ? h.point.y : standH(T.x, cz) + 0.45; })(); return { x: T.x, z: cz, y, ry: i ? Math.PI : 0 }; };
+  const mySlot = myIdx() === 1 ? 1 : 0;
   const put = (c, i) => { const S_ = seatAt(i); seat(c, S_.x, S_.y - HIP, S_.z, S_.ry, 'sit'); c.appr = [S_.x + 0.62, S_.z]; }; /* 從椅子的側邊（靠島那一側）坐進去 */
   actGo(() => { put(me(), myIdx() === 1 ? 1 : 0); if (two && !you().remote) put(you(), 1); }, 250);
   const order = () => openDlg('☕ 海邊咖啡館', `<p class="muted">吹著海風，點一杯吧</p><div class="grid3">${CAFE_MENU.map(([ic, n, p], i) => `<button type="button" class="cell" data-i="${i}" style="border:0"><span class="e">${ic}</span>${esc(n)}<small>${p} 🪙</small></button>`).join('')}</div>`);
   beginAct('cafe', '☕ 海邊咖啡館', '坐在海邊，看著浪一波一波打上來。', { focus: () => new THREE.Vector3(T.x - 0.6, standH(T.x, T.z) + 1.0, T.z), back: [T.x + 1.6, T.z], camYaw: Math.PI / 2, camPitch: 0.3, near: () => 0.95, look: 1,
-    btns: [{ t: '點飲料', main: true, fn: () => { order(); document.querySelectorAll('#dlg-body [data-i]').forEach(b => b.onclick = () => { const [ic, n, pr] = CAFE_MENU[+b.dataset.i]; $('#dlg').close(); if ((st.coins || 0) < pr) { toast('島幣不夠喔'); return; } addCoins(-pr); sfx('chime'); const col = { '☕': '#c89a6a', '🍋': '#f3d35a', '🍫': '#6a3a22', '🥤': '#ffb340' }[ic]; localChars().forEach(c => c.av.setItem(cupItem(col))); msg(`${ic} ${n}來了，${pick(['香香的', '冰冰涼涼', '好暖', '甜甜的'])}。`); if (st.useDay?.d !== st.day || !st.useDay.k.includes('cafe')) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('cafe'); addLove(3); addMemo('☕', `在海邊咖啡館喝了${n}`); } }); } },
-      { t: '喝一口', fn: () => { me().av.emote('eat', 1.2); if (two) setTimeout(() => you().av.emote('eat', 1.2), 600); } },
+    btns: [{ t: '點飲料', main: true, fn: () => {
+        if (!CW) return; if (CW.pending(mySlot)) { msg('店員正在幫你準備，再等一下下～'); return; }
+        order(); document.querySelectorAll('#dlg-body [data-i]').forEach(b => b.onclick = () => { const k = +b.dataset.i, [ic, n, pr] = CAFE_MENU[k]; $('#dlg').close(); if ((st.coins || 0) < pr) { toast('島幣不夠喔'); return; } addCoins(-pr); sfx('click');
+          const cup = () => cupOf(CAFE_COL[k]), items = [{ slot: mySlot, make: cup }]; if (two && !you().remote && !CW.pending(1 - mySlot)) items.push({ slot: 1 - mySlot, make: cup }); /* 另一半不在線上：幫他也點一杯 */
+          CW.order(items, () => { sfx('chime'); msg(`${ic} ${n}送來了，${pick(CAFE_TASTE[k])}。按「喝一口」`); });
+          if (MP.on) MP.net.send({ t: 'fx', k: 'cafe', a: k * 10 + mySlot });
+          msg(`點了${ic} ${n}，店員在吧台幫你做，做好會端過來。`);
+          if (st.useDay?.d !== st.day || !st.useDay.k.includes('cafe')) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('cafe'); addLove(3); addMemo('☕', `在海邊咖啡館喝了${n}`); } }); } },
+      { t: '喝一口', fn: () => { const who = localChars().filter(c => !c.ghost); let any = 0;
+          who.forEach((c, j) => { const sl = c === me() ? mySlot : 1 - mySlot; if (sip(c, sl)) any = 1; }); if (!any) { msg(CW?.pending(mySlot) ? '飲料還沒送來，再等一下～' : '還沒點飲料喔，先點一杯吧'); return; }
+          if (MP.on) MP.net.send({ t: 'fx', k: 'csip', a: mySlot }); } },
       two && { t: '聊聊天', fn: () => { me().av.emote('sittalk', 2.4); setTimeout(() => you().av.emote('laugh', 1.8), 800); msg(pick(['聊到夕陽都下山了', '你說的話讓我笑到停不下來', '下次再來這裡約會吧'])); } }].filter(Boolean),
-    end() { localChars().forEach(c => c.av.setItem(null)); } });
+    end() { localChars().forEach(c => c.av.setItem(null)); CW?.cancel(mySlot); if (two && !you().remote) CW?.cancel(1 - mySlot); if (MP.on) MP.net.send({ t: 'fx', k: 'cafex', a: mySlot }); } }); /* 離開：另一邊也收掉我的杯子、取消還沒送的 */
 }
 /* ---------- 潮池：蹲在石頭邊看螃蟹、小魚 ---------- */
 function actPool() {
@@ -3848,19 +3868,49 @@ function actVow() {
     end() { if (door) door.rotation.y = 0; if (said) addMemo('💍', duo() ? '在藍頂小教堂門口許下約定' : '在藍頂小教堂靜靜坐了一下'); },
   });
 }
+/* 燭光晚餐：坐下 → 點餐 → 店員在教堂旁的小吧台做菜 → 端到兩個人面前的桌上 → 一口一口吃，吃完剩空盤 */
+const DINNER_MENU = [['🐟', '香烤檸檬魚', 30, [['#f1d9b5', 0.06, 0, 0, 0.35], ['#f6e46a', 0.018, 0.05, 0.03, 0.6], ['#7cbf5a', 0.02, -0.05, -0.03, 0.5]], ['外皮香香脆脆', '擠一點檸檬好清爽']],
+  ['🍝', '海鮮義大利麵', 30, [['#f3d08a', 0.065, 0, 0, 0.4], ['#e8705a', 0.018, 0.03, 0.02, 0.8], ['#e8705a', 0.016, -0.025, 0.03, 0.8], ['#2e2a2a', 0.015, 0, -0.035, 0.7]], ['麵條好Q', '蝦子好甜']],
+  ['🥗', '希臘沙拉', 20, [['#7cbf5a', 0.06, 0, 0, 0.45], ['#e0473a', 0.02, 0.03, 0.02, 0.9], ['#f8f4ea', 0.022, -0.03, 0.01, 0.6], ['#3a2a3a', 0.012, 0.0, -0.035, 0.9]], ['好新鮮', '起司鹹鹹香香的']],
+  ['🍰', '提拉米蘇', 20, [['#a3714a', 0.05, 0, 0, 0.7], ['#f3e6cf', 0.045, 0, 0, 0.9], ['#e8a3b0', 0.014, 0.02, 0.02, 1]], ['入口即化', '咖啡香好濃']]];
+function initDinnerWaiter() { const T = CHAPEL.table, B = CHAPEL.bar, tav = W.taverna; if (!W.chapelBar || !tav || T.top == null) return; tav.updateMatrixWorld(true);
+  const ch = ['chair-front', 'chair-back'].map(n => tav.getObjectByName(n)?.getWorldPosition(new THREE.Vector3())); if (!ch[0] || !ch[1]) return;
+  const dx = ch[0].x - T.x, dz = ch[0].z - T.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L; /* 桌子到第一張椅子的方向：盤子放在每個人面前 */
+  const TER = CHAPEL.terrace, flo = (x, z) => x >= TER.x0 && x <= TER.x1 && z >= TER.z0 && z <= TER.z1 ? LAND_Y + 0.01 : standH(x, z); /* 白色石板平台上走在磚面上 */
+  DW = makeWaiter(OUT, { look: { gender: 'm', hair: 8, hairColor: 0, skin: 2, outfit: 35, glasses: 0, head: 0, eye: 1, mouth: 1, cheek: 0, acc: 0, hat: 0, neck: 0, ear: 0 }, /* 酒紅背心的服務生 */
+    home: { x: B.x + DBAR.back, z: B.z + DBAR.dz, ry: -Math.PI / 2 }, faceBar: -Math.PI / 2, prep: 7, floorY: flo, table: { x: T.x, z: T.z, top: T.top },
+    route: t => DBAR.route(B, t), spot: s => [T.x + ux * (s ? -0.22 : 0.22), T.z + uz * (s ? -0.22 : 0.22), 0] });
+  DW.chairs = ch; }
+const DBAR = { back: 0.98, dz: 0.3, route: (B, t) => [[B.x + 0.98, B.z + 0.3], [B.x + 0.98, B.z - 1.2], [t.x, B.z - 1.2], [t.x, t.z + 0.75]] }; /* 吧台後面（東邊）→ 繞過吧台北端 → 走到桌子南邊、站在兩張椅子中間面向桌子；吧台模型的中心不在原點，位置照畫面量過 */
+const dinnerSlot = c => DW?.chairs ? (Math.hypot(c.x - DW.chairs[0].x, c.z - DW.chairs[0].z) <= Math.hypot(c.x - DW.chairs[1].x, c.z - DW.chairs[1].z) ? 0 : 1) : 0;
+/* 吃一口：手伸向自己的盤子、做吃的動作；三口吃完，盤子上的菜就沒了 */
+function bite(c, slot) { const p = DW?.onTable(slot), f = p?.getObjectByName('food'); if (!p || p.userData.biting || !f?.visible) return false; p.userData.biting = 1; c.av.reach(true); setTimeout(() => { c.av.reach(false); c.av.emote('eat', 1.3); p.userData.left = (p.userData.left ?? 3) - 1; f.scale.setScalar(Math.max(0.01, p.userData.left / 3)); if (p.userData.left <= 0) f.visible = false; p.userData.biting = 0; }, 450); return true; }
 function actDinner() {
   const T = CHAPEL.table, tav = W.taverna; if (!tav) return; tav.updateMatrixWorld(true);
   const chairs = ['chair-front', 'chair-back'].map(n => tav.getObjectByName(n)?.getWorldPosition(new THREE.Vector3())).filter(Boolean); if (chairs.length < 2) return;
   const sitAt = (c, q) => { const dx = T.x - q.x, dz = T.z - q.z, L = Math.hypot(dx, dz) || 1; seat(c, q.x - dx / L * 0.05, (T.seat ?? LAND_Y + 0.44) - HIP, q.z - dz / L * 0.05, Math.atan2(dx, dz), 'sit'); };
-  let n = 0; const night = isNight() || st.tod >= 17.5;
+  let n = 0, ate = 0; const night = isNight() || st.tod >= 17.5, two = duo();
   actGo(() => { sitAt(me(), chairs[0]); sitAt(you(), chairs[1]); });
+  const mySlot = () => dinnerSlot(me());
+  const order = () => { if (!DW) return; const ms = mySlot(); if (DW.pending(ms)) { msg('服務生正在廚房幫你們做，再等一下下～'); return; }
+    openDlg('🕯️ 今晚的菜單', `<p class="muted">服務生會在旁邊的小吧台做好，端到你們桌上</p><div class="grid3">${DINNER_MENU.map(([ic, nm, p], i) => `<button type="button" class="cell" data-i="${i}" style="border:0"><span class="e">${ic}</span>${esc(nm)}<small>${p} 🪙</small></button>`).join('')}</div>`);
+    document.querySelectorAll('#dlg-body [data-i]').forEach(b => b.onclick = () => { const k = +b.dataset.i, [ic, nm, pr, food, taste] = DINNER_MENU[k]; $('#dlg').close(); const cost = two && !you().remote ? pr * 2 : pr; if ((st.coins || 0) < cost) { toast('島幣不夠喔'); return; } addCoins(-cost); sfx('click');
+      const plate = () => plateOf(food), items = [{ slot: ms, make: plate }]; if (two && !you().remote && !DW.pending(1 - ms)) items.push({ slot: 1 - ms, make: plate }); /* 另一半不在線上：一起點兩份 */
+      DW.order(items, () => { sfx('chime'); msg(`${ic} ${nm}上桌了，${pick(taste)}。按「吃一口」`); });
+      if (MP.on) MP.net.send({ t: 'fx', k: 'dine', a: k * 10 + ms });
+      msg(`點了${ic} ${nm}，服務生到吧台去做了，做好會端過來。`); }); };
   beginAct('dinner', '🕯️ 燭光晚餐', night ? '海上的夕陽、桌上的蠟燭，今天的晚餐只屬於你們。' : '藍白格子桌巾，一邊吃一邊看海。', {
     focus: () => new THREE.Vector3(T.x, LAND_Y + 0.9, T.z), camYaw: -0.55, camPitch: 0.24, near: () => 0.75, back: [T.x, T.z + 1.6],
-    btns: [{ t: '🥂 乾杯', main: true, fn: () => { n++; [me(), you()].forEach(c => { if (!c.ghost && !c.remote) c.av.emote('cheer', 1); }); sfx('chime'); burst('heart', new THREE.Vector3(T.x, LAND_Y + 1.3, T.z), 6, 0.4); msg(pick(['敬今天。', '敬我們。', '敬下一次旅行。', '敬每一個平凡的日子。']));
-        if (n === 1 && st.dinnerDay !== st.day) { st.dinnerDay = st.day; addLove(night ? 5 : 3, night ? '海邊的燭光晚餐 🕯️' : '在小教堂旁邊吃午餐', 'dinner'); } } },
-      duo() && { t: '餵對方一口', fn: () => { me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.1), 4); }, 600); addLove(1, null, 'dinnerfeed'); } },
-      { t: '看海', fn: () => msg(pick(['海面上有一條金色的路。', '遠遠的燈塔亮了。', '風裡有九重葛的味道。'])) }],
-    end() { if (n) addMemo('🕯️', night ? '在藍頂小教堂旁吃了燭光晚餐' : '在藍頂小教堂旁吃了一頓地中海午餐'); },
+    btns: [{ t: '點餐', main: true, fn: order },
+      { t: '吃一口', fn: () => { const ms = mySlot(); let any = 0; localChars().filter(c => !c.ghost).forEach(c => { if (bite(c, c === me() ? ms : 1 - ms)) any = 1; });
+          if (!any) { const p = DW?.onTable(ms); msg(DW?.pending(ms) ? '菜還沒上，再等一下～' : p ? '盤子吃得乾乾淨淨了，要再點一份嗎？' : '還沒點餐喔，先看看菜單吧'); return; }
+          if (MP.on) MP.net.send({ t: 'fx', k: 'dbite', a: ms });
+          if (!ate++ && st.dinnerDay !== st.day) { st.dinnerDay = st.day; addLove(night ? 5 : 3, night ? '海邊的燭光晚餐 🕯️' : '在小教堂旁邊吃午餐', 'dinner'); } } },
+      { t: '🥂 乾杯', fn: () => { n++; [me(), you()].forEach(c => { if (!c.ghost && !c.remote) c.av.emote('cheer', 1); }); sfx('chime'); burst('heart', new THREE.Vector3(T.x, (T.top ?? LAND_Y + 0.6) + 0.5, T.z), 6, 0.4); msg(pick(['敬今天。', '敬我們。', '敬下一次旅行。', '敬每一個平凡的日子。'])); } },
+      two && { t: '餵對方一口', fn: () => { const p = DW?.onTable(mySlot()); if (!p || !p.getObjectByName('food')?.visible) { msg('盤子裡要有菜才能餵喔'); return; } me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.1), 4); }, 600); addLove(1, null, 'dinnerfeed'); } },
+      { t: '看海', fn: () => msg(pick(['海面上有一條金色的路。', '遠遠的燈塔亮了。', '風裡有九重葛的味道。'])) }].filter(Boolean),
+    end() { const ms = mySlot(); DW?.cancel(ms); if (two && !you().remote) DW?.cancel(1 - ms); if (MP.on) MP.net.send({ t: 'fx', k: 'dinex', a: ms }); /* 離開：盤子收走、還沒上的取消（另一邊也一樣） */
+      if (ate || n) addMemo('🕯️', night ? '在藍頂小教堂旁吃了燭光晚餐' : '在藍頂小教堂旁吃了一頓地中海午餐'); },
   });
 }
 
@@ -4450,9 +4500,9 @@ if (window.visualViewport) {
   spawnShells(); showCastles(); st.garden.forEach((_, i) => drawPlant(i)); WX = createWeatherFX(OUT); drawEggs();
   updateCam(0, true);
   buildInterior(st.theme || 'muji').then(I => { IN = I; drawDecor(); drawNotes(); drawPhotos(); drawPuzzle(); });
-  CIRCLES.push([TREE.x, TREE.z, 0.45]); drawTree(); setupSurprise(); drawPlaces(); initNPCs(OUT, W);
+  CIRCLES.push([TREE.x, TREE.z, 0.45]); drawTree(); setupSurprise(); drawPlaces(); initNPCs(OUT, W); if (W.fair?.tableTop?.[0] != null) CW = cafeWaiter(OUT, FAIR.tables[0], W.fair.tableTop[0]); /* 海邊咖啡館的店員 */ initDinnerWaiter();
   if (visitParam.length) setupVisit();
   else if (pairParam) setupPairSplash();
   window.__booted = true;
-  window.__nest = { drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
+  window.__nest = { waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
 })();
