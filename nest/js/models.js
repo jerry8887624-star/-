@@ -22,7 +22,7 @@ export const M = {
 };
 
 let _grad;
-export function toonGrad() { if (_grad) return _grad; _grad = new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat); _grad.minFilter = _grad.magFilter = THREE.NearestFilter; _grad.needsUpdate = true; return _grad; }
+export function toonGrad() { if (_grad) return _grad; const anime = /[?&]anime=1/.test(location.search); /* 動畫風：亮暗兩階，分界清楚 */ _grad = anime ? new THREE.DataTexture(new Uint8Array([150, 255]), 2, 1, THREE.RedFormat) : new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat); _grad.minFilter = _grad.magFilter = THREE.NearestFilter; _grad.needsUpdate = true; return _grad; }
 export const toon = (c, extra = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: toonGrad(), ...extra });
 function toonify(root) {
   const conv = m => new THREE.MeshToonMaterial({ color: m.color, map: m.map || null, gradientMap: toonGrad(), vertexColors: !!m.vertexColors, transparent: !!m.transparent, opacity: m.opacity ?? 1, alphaTest: m.alphaTest || 0, side: m.side,

@@ -13,6 +13,7 @@ import { Music, sfx, TRACKS, setBackgroundPlay } from './audio.js';
 import { icon, skyIcon } from './icons.js';
 import { Net, auth as savedAuth, saveAuth, serverAvailable, createIsland, pairIsland, peekIsland, peekPair } from './net.js';
 import { checkChat, CHAT_WHY, checkName, NAME_WHY } from './chatfilter.js';
+import { ANIME, renderFrame } from './post.js';
 import { FAIR, rideState, tickFair, seatOf, gateOf, fairParts } from './fair.js';
 import { NPCS, initNPCs, tickNPCs, npcList, npcNow, npcKey, npcFace, REQS, AFF_LV, affLevel, reqOf } from './npc.js';
 
@@ -2755,6 +2756,7 @@ function tickCull(dt) {
 }
 
 // ---------- 主迴圈 ----------
+const _animeSky = new THREE.Color(), _animeGround = new THREE.Color(), _animeSun = new THREE.Color();
 const clock = new THREE.Clock(); let T = 0, saveT = 0;
 let lowSkip = false;
 function frame() {
@@ -2764,7 +2766,8 @@ function frame() {
   if (!W) return;
   // 時間：一小時 = 36 秒
   syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
-  const k = setTimeOfDay(W, OUT, preview.on ? 17.6 : act?.tod ?? st.tod, cam.position); /* act.tod：看夕陽時的夕陽預覽 */
+  const k = setTimeOfDay(W, OUT, preview.on ? 17.6 : act?.tod ?? st.tod, cam.position);
+  if (ANIME) { W.hemi.color.lerp(_animeSky.set('#b9c4ff'), 0.45); W.hemi.groundColor.lerp(_animeGround.set('#e8b48a'), 0.4); W.hemi.intensity *= 1.06; W.sunL.color.lerp(_animeSun.set('#ffdcae'), 0.35); W.sunL.intensity *= 0.92; } /* 動畫風：陰影偏藍紫、陽光偏暖 */ /* act.tod：看夕陽時的夕陽預覽 */
   { const pp = me().av.root.position, gx = Math.round(pp.x / 3) * 3, gz = Math.round(pp.z / 3) * 3; W.sunL.target.position.set(gx, 0, gz); W.sunL.position.x += gx; W.sunL.position.z += gz; } /* 影子框跟著玩家 */
   W.water.material.uniforms.uTime.value = T; if (W.surf) W.surf.material.uniforms.uTime.value = T;
   if (!preview.on) { tickWeather(dt, k); tickTutorial(dt); tickFps(dt); tickCull(dt); tickRemoteBikes(); tickBoatSync(dt); chars[0].av.mate = chars[1].av; chars[1].av.mate = chars[0].av; /* 情侶動作要知道對方身體在哪 */ nightK = k.night; tickFlash();
@@ -2783,7 +2786,7 @@ function frame() {
     cam.position.set(Math.sin(a) * 5.6, gy + 1.7, 1.2 + Math.cos(a) * 5.6); cam.lookAt(0, gy - 0.35 - H * 0.75, 1.2);
     placeRoots(dt); syncAv(pc, dt);
     mixers.forEach(m => m.update(dt)); tickAnimals(dt, null, walkable);
-    R.render(OUT, cam); return;
+    renderFrame(R, OUT, cam, nightK); return;
   }
 
   // 玩家移動
@@ -2828,7 +2831,7 @@ function frame() {
   updateCam(dt);
   tickSpots();
   saveT += dt; if (saveT > 1) { saveT = 0; $('#clock').innerHTML = clockHtml(); }
-  R.render(curS(), cam);
+  renderFrame(R, curS(), cam, nightK);
 }
 
 // 用情侶碼加入另一半的小島
