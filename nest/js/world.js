@@ -5,7 +5,7 @@ import { groundH, standH, shoreR, sandAmt, walkable, DOCK, HILL, LAND_Y, YOGA, K
 const P2 = ([x, z]) => ({ x, z }), dIn = (x, z) => [x * (K - 1), z * (K - 1)], dSh = (x, z) => { const [a, b] = shr(x, z); return [a - x, b - z]; };
 function mv(o, [dx, dz]) { if (Array.isArray(o)) return typeof o[0] === 'number' ? [o[0] + dx, o[1] + dz, ...o.slice(2)] : o.map(v => mv(v, [dx, dz])); if (!o || typeof o !== 'object') return o; const r = {}; for (const [k, v] of Object.entries(o)) r[k] = /^(x|x0|x1|boatX)$/.test(k) && typeof v === 'number' ? v + dx : /^(z|z0|z1|boatZ)$/.test(k) && typeof v === 'number' ? v + dz : typeof v === 'object' ? mv(v, [dx, dz]) : v; return r; }
 const DDX = shr(27, 0)[0] - 27; /* 碼頭往外移的距離 */
-import { M, load, one, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
+import { M, load, one, fitTop, topAt, TABLE_OVER, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { FAIR, buildFair, gateOf } from './fair.js';
 
@@ -397,7 +397,8 @@ function buildBeach(S, W) {
 }
 /* ---------- 地中海藍頂小教堂：木屋北邊面海的白色平台；可以一起敲鐘、在教堂門口許下約定、燭光晚餐 ---------- */
 const CD = dIn(5.6, -23.7); /* 教堂整塊往外搬 */
-export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 } }, CD);
+const BAR_RY = -Math.PI / 2;
+export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 }, bar: { x: 9.95, z: -21.9 } }, CD);
 function buildChapel(S, W) {
   const C = CHAPEL, T = C.terrace, jobs = [], y = LAND_Y - 0.02, white = toon('#f6f2ea'), whiteD = toon('#e6dfd2'), blue = toon('#3f74b8');
   /* 白色石板平台：一塊塊方磚（只比地面高 1 公分：人走上去、桌椅放上去都剛好踩在磚上，不會陷進去） */
@@ -413,10 +414,14 @@ function buildChapel(S, W) {
   const cross = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.04), toon('#c9a54a')); cross.position.set(B.x, LAND_Y + 3.0, B.z); S.add(cross);
   jobs.push(one(S, 'church-bell-ccef99', B.x, B.z, 0, 0.62, { y: LAND_Y + 1.62 }).then(o => { W.bell = o; }));
   /* 燭光晚餐的桌子（藍白格子桌巾、兩張藍椅子），兩個人都看得到海 */
-  jobs.push(one(S, 'taverna-table-set-6b4bc1', C.table.x, C.table.z, Math.PI / 2, 0.95).then(o => { W.taverna = o; }));
-  CIRCLES.push([C.table.x, C.table.z, 0.42]);
-  const candle = new THREE.Group(); candle.position.set(C.table.x, LAND_Y + 0.92, C.table.z); const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 10), toon('#f8f2e4')); cb.position.y = 0.06; candle.add(cb);
+  const candle = new THREE.Group(); candle.position.set(C.table.x, LAND_Y + 0.75, C.table.z);
+  jobs.push(one(S, 'taverna-table-set-6b4bc1', C.table.x, C.table.z, Math.PI / 2, 0.95).then(o => { W.taverna = o; if (!o) return; /* 桌面照椅子座面定高度；蠟燭放在量出來的桌面上（不會浮在半空） */
+    const tb = o.getObjectByName('table'), ch = o.getObjectByName('chair-front'); if (!tb || !ch) return; const cp = ch.getWorldPosition(new THREE.Vector3()), seat = topAt(ch, cp.x, cp.z, LAND_Y + 2) ?? LAND_Y + 0.44;
+    fitTop(tb, seat + TABLE_OVER); C.table.seat = seat; candle.position.y = C.table.top = topAt(tb, C.table.x, C.table.z, LAND_Y + 2) ?? seat + TABLE_OVER; }));
+  CIRCLES.push([C.table.x, C.table.z, 0.42]); const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 10), toon('#f8f2e4')); cb.position.y = 0.06; candle.add(cb);
   const fl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffc85a' })); fl.scale.y = 1.6; fl.position.y = 0.15; candle.add(fl); S.add(candle); W.candle = { g: candle, fl };
+  /* 燭光晚餐的小吧台：店員在這裡做菜，做好端到桌上 */
+  jobs.push(one(S, 'cafe-counter-d8b226', C.bar.x, C.bar.z, BAR_RY, 0.9).then(o => { W.chapelBar = o; })); BOXES.push([C.bar.x - 0.42, C.bar.z - 0.86, C.bar.x + 0.8, C.bar.z + 1.47]); /* 吧台（量過的範圍）走不過去 */
   /* 植物、燈 */
   jobs.push(one(S, 'bougainvillea-cb4728', C.x + 0.4, C.z + 2.35, 0, 0.6), one(S, 'bougainvillea-cb4728', 10.6 + CD[0], -26.9 + CD[1], 0.4, 0.55));
   jobs.push(one(S, 'olive-tree-3cb4a4', 13.4 + CD[0], -20.6 + CD[1], 1.2, 0.5, { col: 0.4 }), one(S, 'flowering-agave-84b67c', 11.8 + CD[0], -22.6 + CD[1], 0.6, 0.6, { col: 0.3 }));
@@ -821,7 +826,7 @@ export async function buildInterior(themeKey = 'muji') {
   // 家具：角色（role）決定上什麼顏色
   I.furn = [];
   const o = (k, x, z, ry = 0, s = 1, y = 0, role, glow, parent = S) => one(parent, k, x, z, ry, s, { y }).then(m => { if (m) I.furn.push([m, role, glow]); return m; });
-  const F = FURN, P = Math.PI;
+  const F = FURN, P = Math.PI, R = { chairs: [], onTable: [], onDesk: [] };
   await Promise.all([
     // 臥室：床頭靠後牆、兩側床頭櫃＋檯燈，衣櫃靠左牆
     o('bed', F.bed.x, F.bed.z, 0, 1, 0, 'linen').then(m => { if (m) m.scale.set(F.bed.sx, 1, F.bed.sz); }), o('bedside', F.bed.x - 1.3, -4.6, 0, 1, 0, 'wood'), o('bedside', F.bed.x + 1.3, -4.6, 0, 1, 0, 'wood'),
@@ -836,19 +841,23 @@ export async function buildInterior(themeKey = 'muji') {
     // 廚房：流理台、水槽、爐子一整排靠後牆，冰箱在角落
     ...[3.5, 4.5, 5.5].map(x => o('worktop', x, F.cook.z, 0, 1, 0, 'counter')), o('hob', 5.0, F.cook.z, 0, 1, 0.155), o('fridge', 6.45, -4.5, 0, 1, 0, 'cream'),
     // 餐廳：在廚房前面、靠近門，吊燈在桌子正上方
-    o('diningTable', F.table.x, F.table.z, 0, 1, 0, 'table'),
-    ...[[-0.45, -0.98, 0], [0.45, -0.98, 0], [-0.45, 0.98, P], [0.45, 0.98, P]].map(([dx, dz, r]) => o('diningChair', F.table.x + dx, F.table.z + dz, r, 1, 0, 'wood')),
+    o('diningTable', F.table.x, F.table.z, 0, 1, 0, 'table').then(m => { R.table = m; }),
+    ...[[-0.45, -0.98, 0], [0.45, -0.98, 0], [-0.45, 0.98, P], [0.45, 0.98, P]].map(([dx, dz, r]) => o('diningChair', F.table.x + dx, F.table.z + dz, r, 1, 0, 'wood').then(m => { if (m) R.chairs.push(m); })),
     o('pendant', F.table.x, F.table.z, 0, 1, 2.4, null, true), o('plant', 6.4, 4.3, 0, 1, 0, 'pot'),
     // 閱讀角：書櫃靠左牆、地毯、兩顆懶人沙發、閱讀立燈
     o('bookcase', -6.6, 1.7, P / 2, 1, 0, 'table'), o('bookcase', -6.6, 2.75, P / 2, 1, 0, 'table'), o('rug', F.nook.x, F.nook.z, 0, 0.9, 0, 'rug'),
     o('floorLamp', -6.45, 4.5, P / 4, 1, 0, null, true), o('cushion', -3.5, 4.4, -0.6, 1, 0, 'cushion'),
     // 書桌角：靠右牆、在廚房和餐桌中間，面向房間；檯燈、一疊書、地球儀
-    o('office-desk-021eb3', F.desk.x, F.desk.z, -P / 2, 1, 0, 'table'), o('dorm-desk-chair-9b4076', F.desk.x - 0.85, F.desk.z + 0.1, P / 2, 1, 0, 'wood'),
-    o('tableLamp', F.desk.x + 0.12, F.desk.z - 0.5, -P / 2, 0.9, F.desk.top, null, true), o('exercise-book-stack-266d9d', F.desk.x + 0.05, F.desk.z + 0.45, 0.3, 1, F.desk.top), o('classroom-globe-16a96e', F.desk.x + 0.12, F.desk.z + 0.1, 0, 0.9, F.desk.top),
+    o('office-desk-021eb3', F.desk.x, F.desk.z, -P / 2, 1, 0, 'table').then(m => { R.desk = m; }), o('dorm-desk-chair-9b4076', F.desk.x - 0.85, F.desk.z + 0.1, P / 2, 1, 0, 'wood').then(m => { R.deskChair = m; }),
+    ...[o('tableLamp', F.desk.x + 0.12, F.desk.z - 0.5, -P / 2, 0.9, F.desk.top, null, true), o('exercise-book-stack-266d9d', F.desk.x + 0.05, F.desk.z + 0.45, 0.3, 1, F.desk.top), o('classroom-globe-16a96e', F.desk.x + 0.12, F.desk.z + 0.1, 0, 0.9, F.desk.top)].map(pr => pr.then(m => { if (m) R.onDesk.push(m); })),
     // 更多盆栽：衣櫃和書櫃中間、電視櫃旁邊、門口、流理台、餐桌
     o('fern-plant-1559b8', -6.35, 0.25, 0.4, 0.75, 0, 'pot'), o('ti-plant-a7ad06', 2.45, -4.4, 0.6, 0.55, 0, 'pot'), o('taro-plant-8c0493', 2.4, 4.3, 2.2, 0.8, 0, 'pot'),
-    o('table-herb-pot-3c0cf4', 5.85, F.cook.z, 0.4, 1, 1.0), o('basil-pot-125949', F.table.x + 0.62, F.table.z - 0.1, 0, 0.8, 0.75),
+    o('table-herb-pot-3c0cf4', 5.85, F.cook.z, 0.4, 1, 1.0), o('basil-pot-125949', F.table.x + 0.62, F.table.z - 0.1, 0, 0.8, 0.75).then(m => { if (m) R.onTable.push(m); }),
   ]);
+  /* 餐桌、書桌照椅子的座面重新定高度（Q 版角色坐下來，桌面在手肘的高度）；桌上的東西跟著放到量出來的桌面上 */
+  { const seatOf = c => topAt(c, c.position.x, c.position.z, 2) ?? 0.47;
+    if (R.table && R.chairs.length) { const seat = seatOf(R.chairs[0]), top = seat + TABLE_OVER, old = topAt(R.table, F.table.x, F.table.z, 3) ?? 0.75; fitTop(R.table, top); F.table.seat = seat; F.table.top = top; R.onTable.forEach(m => { m.position.y += top - old; }); }
+    if (R.desk && R.deskChair) { const seat = seatOf(R.deskChair), top = seat + TABLE_OVER; fitTop(R.desk, top); R.onDesk.forEach(m => { m.position.y += top - F.desk.top; }); F.desk.seat = seat; F.desk.top = top; } }
   /* 靠牆的高家具（衣櫃、書櫃、冰箱…）跟著牆一起：牆因為擋到鏡頭被隱藏時，這些家具也一起隱藏 */
   for (const [m] of I.furn) {
     const b = new THREE.Box3().setFromObject(m); if (b.isEmpty() || b.max.y < 1.15) continue; const c = b.getCenter(new THREE.Vector3());
@@ -878,7 +887,7 @@ export async function buildInterior(themeKey = 'muji') {
   // 電視螢幕（看電影時會變色）
   I.screen = box(0.95, 0.52, 0.02, new THREE.MeshBasicMaterial({ color: '#111' }), F.tv.x, 0.45 + 0.42, F.tv.z - 0.01, S);
   // 餐桌上的菜（做好飯才出現）
-  I.dish = new THREE.Group(); I.dish.position.set(F.table.x, 0.76, F.table.z); I.dish.visible = false; S.add(I.dish);
+  I.dish = new THREE.Group(); I.dish.position.set(F.table.x, (F.table.top ?? 0.75) + 0.016, F.table.z); I.dish.visible = false; S.add(I.dish);
   return I;
 }
 // 鏡頭在哪一邊，就把那一邊的牆藏起來（像娃娃屋切開一面）
