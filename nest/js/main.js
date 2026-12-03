@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
 import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
-import { load, one, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
+import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
 import { Amb } from './amb.js';
@@ -1588,7 +1588,7 @@ function actCook() {
 }
 function actEat() {
   if (!IN.dish.visible) return toast('先去廚房做飯吧');
-  const y = 0.47 - HIP;
+  const y = (FURN.table.seat ?? 0.47) - HIP; /* 椅子座面是量出來的 */
   const T = FURN.table; actGo(() => { seat(me(), T.x - 0.45, y, T.z - 1.0, 0); seat(you(), T.x + 0.45, y, T.z + 1.0, Math.PI); }, 250); // 坐在椅子正中間，頭不會撞到桌子
   beginAct('eat', '🍽️ 吃飯', '開動了！', {
     focus: () => new THREE.Vector3(FURN.table.x, 0.9, FURN.table.z), back: [INSPOTS.dining.x, INSPOTS.dining.z],
@@ -2336,6 +2336,7 @@ async function drawDecor() {
     const S = d.sc === 'in' ? IN?.S : OUT; if (!S) continue;
     const g = await load(def[0]); if (!g) continue;
     const o = cloneModel(g); o.scale.setScalar(def[4]); o.position.set(d.x, d.y ?? (d.sc === 'in' ? 0 : standH(d.x, d.z)), d.z); o.rotation.y = d.ry || 0; o.userData.di = (st.decor || []).indexOf(d); S.add(o); decorObjs.push(o);
+    const u = USE[d.id]; if (u?.table) { const ry = d.ry || 0, sd = u.side || 0, bx = d.x - Math.sin(ry) * sd, bz = d.z - Math.cos(ry) * sd, bench = topAt(o, bx, bz, o.position.y + 3); if (bench != null) squashAbove(o, bench + 0.03, bench + TABLE_OVER); } /* 野餐桌：桌面壓到坐下來手肘的高度 */
     if (def[5] && d.y == null) DCIRC[d.sc].push([d.x, d.z, def[5]]); // 放在家具上的不擋路
   }
   delete grids.out; delete grids.in;
@@ -3382,7 +3383,7 @@ function rareAnim(dt) {
 const USE = {
   rocker: { t: 'seat', y: 0.44, pose: 'recline', rock: 1, fwd: 0.05, name: '搖椅' }, deckChair: { t: 'seat', y: 0.3, pose: 'recline', fwd: 0.1, name: '海灘椅' },
   'armchair-980c7c': { t: 'seat', y: 0.42, name: '單人沙發' }, 'lounge-armchair-5a72ca': { t: 'seat', y: 0.38, pose: 'recline', name: '休閒椅' },
-  'dorm-desk-chair-9b4076': { t: 'seat', y: 0.48, name: '書桌椅' }, picnicTable: { t: 'seat', y: 0.44, side: 0.62, name: '野餐桌' },
+  'dorm-desk-chair-9b4076': { t: 'seat', y: 0.48, name: '書桌椅' }, picnicTable: { t: 'seat', y: 0.44, side: 0.62, table: 1, name: '野餐桌' },
   tableLamp: { t: 'lamp' }, floorLamp: { t: 'lamp' }, dockLamp: { t: 'lamp' }, 'andon-floor-lantern-b1b7ea': { t: 'lamp' }, 'camping-lantern-21d14b': { t: 'lamp' },
   'table-candle-lantern-a7b5af': { t: 'lamp' }, 'globe-lamp-346cb6': { t: 'lamp' }, 'paper-bag-luminaria-0e8a1a': { t: 'lamp' },
   bookcase: { t: 'read' }, 'bookshelf-5e881a': { t: 'read' }, 'exercise-book-stack-266d9d': { t: 'read' }, 'office-desk-021eb3': { t: 'desk' },
@@ -3618,7 +3619,7 @@ function useGuitar(o, gy) {
 /* 書桌：坐下來寫信、看書、轉地球儀、開關檯燈 */
 function useDesk(o, gy) {
   const F_ = { x: o.x, z: o.z };
-  actGo(() => seat(me(), F_.x - 0.85, gy + 0.48 - HIP, F_.z + 0.1, Math.PI / 2, 'sit'), 220);
+  actGo(() => seat(me(), F_.x - 0.85, (o.x === FURN.desk.x && FURN.desk.seat != null ? FURN.desk.seat : gy + 0.48) - HIP, F_.z + 0.1, Math.PI / 2, 'sit'), 220);
   beginAct('desk', '✍️ 書桌', '安安靜靜的書桌角落。', {
     focus: () => new THREE.Vector3(F_.x - 0.3, gy + 1, F_.z), back: [F_.x - 1.6, F_.z + 0.6],
     btns: [{ t: '寫一封信', s: `給 ${partnerName()}`, main: true, fn: () => writeLetter() }, { t: '看書', fn: () => useThing({ t: 'read' }, o) }, { t: '轉地球儀', fn: () => useThing({ t: 'globe' }, o) }, { t: '開關檯燈', fn: () => useThing({ t: 'lamp' }, { ...o, x: o.x + 0.12, z: o.z - 0.5, sc: 'in' }) }],
@@ -3850,7 +3851,7 @@ function actVow() {
 function actDinner() {
   const T = CHAPEL.table, tav = W.taverna; if (!tav) return; tav.updateMatrixWorld(true);
   const chairs = ['chair-front', 'chair-back'].map(n => tav.getObjectByName(n)?.getWorldPosition(new THREE.Vector3())).filter(Boolean); if (chairs.length < 2) return;
-  const sitAt = (c, q) => { const dx = T.x - q.x, dz = T.z - q.z, L = Math.hypot(dx, dz) || 1; seat(c, q.x - dx / L * 0.05, LAND_Y + 0.44 - HIP, q.z - dz / L * 0.05, Math.atan2(dx, dz), 'sit'); };
+  const sitAt = (c, q) => { const dx = T.x - q.x, dz = T.z - q.z, L = Math.hypot(dx, dz) || 1; seat(c, q.x - dx / L * 0.05, (T.seat ?? LAND_Y + 0.44) - HIP, q.z - dz / L * 0.05, Math.atan2(dx, dz), 'sit'); };
   let n = 0; const night = isNight() || st.tod >= 17.5;
   actGo(() => { sitAt(me(), chairs[0]); sitAt(you(), chairs[1]); });
   beginAct('dinner', '🕯️ 燭光晚餐', night ? '海上的夕陽、桌上的蠟燭，今天的晚餐只屬於你們。' : '藍白格子桌巾，一邊吃一邊看海。', {

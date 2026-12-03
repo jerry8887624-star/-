@@ -5,6 +5,25 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { standH } from './terrain.js';
 
+/* 桌子配 Q 版角色：桌面在座面上方 TABLE_OVER 公尺（大約手肘的高度），下巴不會碰到桌面 */
+export const TABLE_OVER = 0.15;
+const _ftRc = new THREE.Raycaster(), _ftDn = new THREE.Vector3(0, -1, 0);
+/* 從正上方往下量：這個物件在 (x,z) 的表面多高（量不到回傳 null） */
+export function topAt(o, x, z, below = 50) { o.updateMatrixWorld(true); _ftRc.set(new THREE.Vector3(x, below, z), _ftDn); _ftRc.far = 100; const h = _ftRc.intersectObject(o, true)[0]; return h ? h.point.y : null; }
+/* 把桌子（或桌子那個部位）只在高度方向壓縮，讓最高點剛好是 top，底部還是貼在原本的地面 */
+export function fitTop(o, top) {
+  o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), base = b.min.y, h = b.max.y - base; if (!(h > 0.05) || !(top > base + 0.05)) return;
+  o.scale.y *= (top - base) / h; o.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(o), ps = new THREE.Vector3(1, 1, 1); o.parent?.getWorldScale(ps); o.position.y += (base - b2.min.y) / (ps.y || 1); o.updateMatrixWorld(true);
+}
+/* 長椅和桌子是同一個模型（野餐桌）：只把「比座面高」的部分往下壓，座面不動、桌面壓到 top；同一種模型只壓一次 */
+export function squashAbove(o, from, top) {
+  o.updateMatrixWorld(true); let now = -1e9; o.traverse(m => { if (m.isMesh) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); now = Math.max(now, b.max.y); } });
+  if (!(now > top + 0.02) || !(top > from)) return; const k = (top - from) / (now - from), v = new THREE.Vector3(), inv = new THREE.Matrix4();
+  o.traverse(m => { if (!m.isMesh || m.geometry.userData.squashed) return; const g = m.geometry, P = g.attributes.position; inv.copy(m.matrixWorld).invert();
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); if (v.y > from) { v.y = from + (v.y - from) * k; v.applyMatrix4(inv); P.setXYZ(i, v.x, v.y, v.z); } }
+    P.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.squashed = true; });
+}
 export const M = {
   cabin: 'porch-log-cabin-d2f3ef', palm: 'palm-tree-a307da', sapling: 'palm-sapling-ef7ae4', hammock: 'hammock-on-posts-7d5c47',
   rowboat: 'rowboat-c42d85', campfire: 'stone-ring-campfire-8a0c6f', logBench: 'split-log-bench-289780', picnicTable: 'campsite-picnic-table-361d51',

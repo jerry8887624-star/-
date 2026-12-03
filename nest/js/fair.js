@@ -1,7 +1,7 @@
 // 遊樂園、海邊咖啡館、潮池：模型擺設、碰撞、遊樂設施的運轉（照共同時鐘，兩支手機看到的角度一樣）、座位的位置
 import * as THREE from '../vendor/three.module.min.js';
 import { standH } from './terrain.js';
-import { one, animal, mixers, CIRCLES, BOXES } from './models.js';
+import { one, fitTop, topAt, TABLE_OVER, animal, mixers, CIRCLES, BOXES } from './models.js';
 
 /* 位置都在平地上（量過）；ry：模型正面（+z）朝哪裡 */
 export const FAIR = {
@@ -36,7 +36,7 @@ export async function buildFair(S, W) {
   jobs.push(one(S, 'cotton-candy-cart-b6ab7d', A.cotton.x, A.cotton.z, A.cotton.ry, A.cotton.s).then(o => { F.cotton = o; }));
   jobs.push(one(S, 'kafeneio-25e357', A.cafe.x, A.cafe.z, A.cafe.ry, A.cafe.s).then(o => { if (o) { stopAuto(o); F.cafe = o; } }));
   F.chairs = [];
-  A.tables.forEach((t, i) => { jobs.push(one(S, 'kafeneio-table-6d2b91', t.x, t.z, 0, 1.15)); [-1, 1].forEach(sd => { const cz = t.z + sd * 0.62; jobs.push(one(S, 'painted-taverna-chair-f4e97e', t.x, cz, sd > 0 ? Math.PI : 0, 1.0).then(o => { F.chairs[i * 2 + (sd > 0 ? 1 : 0)] = o; })); }); });
+  F.tables = []; A.tables.forEach((t, i) => { jobs.push(one(S, 'kafeneio-table-6d2b91', t.x, t.z, 0, 1.15).then(o => { F.tables[i] = o; })); [-1, 1].forEach(sd => { const cz = t.z + sd * 0.62; jobs.push(one(S, 'painted-taverna-chair-f4e97e', t.x, cz, sd > 0 ? Math.PI : 0, 1.0).then(o => { F.chairs[i * 2 + (sd > 0 ? 1 : 0)] = o; })); }); });
   jobs.push(one(S, 'beach-parasol-fd4530', A.tables[0].x - 1.3, (A.tables[0].z + A.tables[1].z) / 2, 0, 0.9, { col: 0.12 }));
   jobs.push(one(S, 'rock-pool-937f01', A.pool.x, A.pool.z, 0.4, A.pool.s).then(o => { if (o) F.pool = o; }));
   /* 碰撞：遊樂設施整台圍起來（上下車用跳的，跟彈跳床一樣），其他照模型形狀（world.js 的 solidify） */
@@ -50,6 +50,8 @@ export async function buildFair(S, W) {
 
 /* ---------- 座位（模型裡的位置，載入後量一次） ---------- */
 function initSeats() {
+  /* 咖啡館的桌子：照椅子座面定桌面高度（Q 版角色坐下來，桌面在手肘的高度），F.tableTop 給點的飲料放 */
+  F.tableTop = []; FAIR.tables.forEach((t, i) => { const tb = F.tables?.[i], ch = F.chairs?.[i * 2]; if (!tb || !ch) return; const seat = topAt(ch, ch.position.x, ch.position.z, ch.position.y + 2); if (seat == null) return; fitTop(tb, seat + TABLE_OVER); F.tableTop[i] = topAt(tb, t.x, t.z, seat + 2) ?? seat + TABLE_OVER; });
   /* 摩天輪：停的時候在最下面的那個車廂 */
   if (F.wheel) { tickFair(0, true); F.wheel.updateMatrixWorld(true); let low = 0, ly = 1e9; F.gondolas.forEach((g, i) => { const y = g.getWorldPosition(new THREE.Vector3()).y; if (y < ly) { ly = y; low = i; } }); F.gIdx = low;
     const g = F.gondolas[low], body = g.children[0], gp = g.getWorldPosition(new THREE.Vector3()), s = FAIR.wheel.s, right = new THREE.Vector3(Math.cos(FAIR.wheel.ry), 0, -Math.sin(FAIR.wheel.ry));
