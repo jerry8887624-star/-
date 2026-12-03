@@ -4232,7 +4232,7 @@ function lockedPlace(k, name) { toast(`🔒 「${name}」在 Lv${PLACES[k].lv} �
 function actHut() {
   if (!placeOpen('hut')) return lockedPlace('hut', '海邊小屋');
   /* 小屋前的沙灘往海邊斜：面向海坐腳會懸空，所以沿著海岸線坐（這個方向是平的），每個人照自己屁股下面的沙子量高度 */
-  const P = PLACES.hut, x = P.x, z = P.z + 2.7, fy = (cx, cz) => standH(cx, cz) + 0.02 - HIP;
+  const P = PLACES.hut, x = P.x, z = P.z + 2.7, fy = (cx, cz) => standH(cx, cz) - 0.02 - HIP; /* 沙灘斜坡的網格比公式低一點點（量過約 4 公分），往下 4 公分才剛好貼在沙上 */
   actGo(() => { seat(me(), x, fy(x, z - 0.32), z - 0.32, Math.PI / 2, 'floor'); seat(you(), x, fy(x, z + 0.32), z + 0.32, Math.PI / 2, 'floor'); me().av.lean(1); }, 250);
   beginAct('hut', '🏖️ 海邊小屋', isNight() ? '坐在小屋前的沙灘上，聽著浪聲，海上有月亮的倒影。' : '坐在小屋前的沙灘上，海風吹過來，好舒服。', {
     focus: () => new THREE.Vector3(x, standH(x, z) + 0.9, z), back: [x + 1.5, z + 0.8], camYaw: 0.35, camPitch: 0.32, // 從海那邊看過來：兩個人和背後的小屋
