@@ -3574,9 +3574,17 @@ function actTramp(o, gy, daily) {
   });
 }
 /* 坐下：可以一直坐著發呆；搖椅會慢慢搖 */
+/* 座面實際多高：從模型正上方往下量（坐墊、椅面、長椅板）；量不到或差太多（打到扶手）就用原本設定的高度 */
+const _srcRc = new THREE.Raycaster(), _srcDn = new THREE.Vector3(0, -1, 0);
+function seatSurf(x, z, guess, ox, oz) {
+  const ob = decorObjs.find(d => Math.abs(d.position.x - ox) < 1e-3 && Math.abs(d.position.z - oz) < 1e-3); if (!ob) return guess;
+  ob.updateMatrixWorld(true); _srcRc.set(new THREE.Vector3(x, guess + 1.2, z), _srcDn); _srcRc.far = 2.4;
+  const h = _srcRc.intersectObject(ob, true).find(h => h.point.y < guess + 0.25); return h && Math.abs(h.point.y - guess) < 0.25 ? h.point.y - 0.012 : guess; /* 坐墊被壓下去一點點 */
+}
 function useSeat(u, o, gy) {
   const ry = o.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry), side = u.side || 0, f = u.fwd || 0;
-  const x = o.x + fx * (f - side), z = o.z + fz * (f - side), y = gy + (u.y ?? 0.45) - (u.pose === 'lie' ? 0 : HIP), pose = u.pose || 'sit', fry = side ? ry : ry;
+  const x = o.x + fx * (f - side), z = o.z + fz * (f - side), pose = u.pose || 'sit', fry = side ? ry : ry;
+  const y = u.pose === 'lie' ? gy + (u.y ?? 0.45) : seatSurf(x, z, gy + (u.y ?? 0.45), o.x, o.z) - HIP;
   const lx = Math.cos(ry), lz = -Math.sin(ry), pr = u.pair && duo() ? u.pair : 0; /* 並排躺：左右各一個 */
   actGo(() => { seat(me(), x - lx * pr, y, z - lz * pr, fry, pose); if (pr) seat(you(), x + lx * pr, y, z + lz * pr, fry, pose); else if (side && duo()) seat(you(), o.x - fx * (f - side), y, o.z - fz * (f - side), ry + Math.PI, pose); }, 220);
   let t = 0; sfx('wood');
@@ -3814,7 +3822,7 @@ function useWell() { const p = me(); p.ry = Math.atan2(FARM.well.x - p.x, FARM.w
 function chapelDoor() { const d = W?.chapel?.getObjectByName('door'); if (!d) return { x: 999, z: 999 }; const p = d.getWorldPosition(new THREE.Vector3()), a = CHAPEL.ry; return { x: p.x + Math.sin(a) * 1.3, z: p.z + Math.cos(a) * 1.3 }; }
 function actBell() {
   const B = CHAPEL.bell, z = B.z + 0.75; let rung = 0;
-  actGo(() => { seat(me(), B.x - 0.35, null, z, Math.PI, 'stand'); seat(you(), B.x + 0.35, null, z, Math.PI, 'stand'); });
+  actGo(() => { seat(me(), B.x - 0.3, null, z, Math.PI, 'stand'); seat(you(), B.x + 0.3, null, z, Math.PI, 'stand'); }); /* 柱子內緣在 ±0.59：頭（寬約 0.5）不會碰到柱子 */
   const ring = () => { if (!W.bell) return; W.bell.userData.ring = 3.2; rung++; [me(), you()].forEach(c => { if (!c.ghost && !c.remote) c.av.emote('cheer', 1.2); }); sfx('chime'); setTimeout(() => sfx('chime'), 550); setTimeout(() => sfx('chime'), 1100);
     burst('heart', new THREE.Vector3(B.x, LAND_Y + 2.6, B.z), 12, 0.7); if (MP.on) MP.net.send({ t: 'fx', k: 'bell' });
     if (rung === 1 && st.bellDay !== st.day) { st.bellDay = st.day; addLove(duo() ? 4 : 2, duo() ? '一起敲響小教堂的鐘' : '敲響了小教堂的鐘', 'bell'); }
@@ -4223,9 +4231,10 @@ function drawPlaces() {
 function lockedPlace(k, name) { toast(`🔒 「${name}」在 Lv${PLACES[k].lv} 解鎖，多一起做點事累積甜蜜值吧`, 3500); }
 function actHut() {
   if (!placeOpen('hut')) return lockedPlace('hut', '海邊小屋');
-  const P = PLACES.hut, x = P.x, z = P.z + 2.7, y = standH(x, z) + 0.06 - HIP;
-  actGo(() => { seat(me(), x - 0.32, y, z, 0, 'floor'); seat(you(), x + 0.32, y, z, 0, 'floor'); me().av.lean(1); }, 250);
-  beginAct('hut', '🏖️ 海邊小屋', isNight() ? '坐在小屋門口，聽著浪聲，海上有月亮的倒影。' : '坐在小屋門口的台階上，海風吹過來，好舒服。', {
+  /* 小屋前的沙灘往海邊斜：面向海坐腳會懸空，所以沿著海岸線坐（這個方向是平的），每個人照自己屁股下面的沙子量高度 */
+  const P = PLACES.hut, x = P.x, z = P.z + 2.7, fy = (cx, cz) => standH(cx, cz) + 0.02 - HIP;
+  actGo(() => { seat(me(), x, fy(x, z - 0.32), z - 0.32, Math.PI / 2, 'floor'); seat(you(), x, fy(x, z + 0.32), z + 0.32, Math.PI / 2, 'floor'); me().av.lean(1); }, 250);
+  beginAct('hut', '🏖️ 海邊小屋', isNight() ? '坐在小屋前的沙灘上，聽著浪聲，海上有月亮的倒影。' : '坐在小屋前的沙灘上，海風吹過來，好舒服。', {
     focus: () => new THREE.Vector3(x, standH(x, z) + 0.9, z), back: [x + 1.5, z + 0.8], camYaw: 0.35, camPitch: 0.32, // 從海那邊看過來：兩個人和背後的小屋
     btns: [{ t: duo() ? '靠在一起聽海' : '聽海浪的聲音', main: true, fn: () => { burst('heart', midPos(0.9), duo() ? 6 : 2); addLove(2, pick(['浪一波一波地來', '海風好溫柔', '好想一直待在這裡']), 'hut'); } }],
   });

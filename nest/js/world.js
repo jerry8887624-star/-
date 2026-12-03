@@ -399,8 +399,8 @@ function buildBeach(S, W) {
 const CD = dIn(5.6, -23.7); /* 教堂整塊往外搬 */
 export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 } }, CD);
 function buildChapel(S, W) {
-  const C = CHAPEL, T = C.terrace, jobs = [], y = LAND_Y + 0.04, white = toon('#f6f2ea'), whiteD = toon('#e6dfd2'), blue = toon('#3f74b8');
-  /* 白色石板平台：一塊塊方磚 */
+  const C = CHAPEL, T = C.terrace, jobs = [], y = LAND_Y - 0.02, white = toon('#f6f2ea'), whiteD = toon('#e6dfd2'), blue = toon('#3f74b8');
+  /* 白色石板平台：一塊塊方磚（只比地面高 1 公分：人走上去、桌椅放上去都剛好踩在磚上，不會陷進去） */
   for (let x = T.x0; x < T.x1 - 0.01; x += 0.9) for (let z = T.z0; z < T.z1 - 0.01; z += 0.9) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.86), ((Math.floor(x / 0.9) + Math.floor(z / 0.9)) % 4) ? white : whiteD); m.position.set(x + 0.45, y, z + 0.45); m.receiveShadow = true; S.add(m); }
   jobs.push(one(S, 'blue-domed-chapel-297391', C.x, C.z, C.ry, C.s).then(o => { W.chapel = o; }));
   { const hw = 4 * C.s / 2, hl = 8 * C.s / 2, c = Math.abs(Math.cos(C.ry)), sn = Math.abs(Math.sin(C.ry)); BOXES.push([C.x - (hw * c + hl * sn), C.z - (hw * sn + hl * c), C.x + (hw * c + hl * sn), C.z + (hw * sn + hl * c)]); }
