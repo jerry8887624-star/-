@@ -13,6 +13,7 @@ import { Music, sfx, TRACKS, setBackgroundPlay } from './audio.js';
 import { icon, skyIcon } from './icons.js';
 import { Net, auth as savedAuth, saveAuth, serverAvailable, createIsland, pairIsland, peekIsland, peekPair } from './net.js';
 import { checkChat, CHAT_WHY, checkName, NAME_WHY } from './chatfilter.js';
+import { FAIR, rideState, tickFair, seatOf, gateOf, fairParts } from './fair.js';
 import { NPCS, initNPCs, tickNPCs, npcList, npcNow, npcKey, npcFace, REQS, AFF_LV, affLevel, reqOf } from './npc.js';
 
 const $ = s => document.querySelector(s);
@@ -137,6 +138,7 @@ function actGo(fn) {
       const to = { x: c.x, z: c.z, y: c.y, ry: c.ry, pose: c.av.pose || 'stand' }, fx = Math.sin(to.ry), fz = Math.cos(to.ry);
       /* 先走到位置正前方（或正後方）0.6 公尺，再一步跨進去：不會從旁邊那個人身上擦過去 */
       let [ax, az] = [[to.x + fx * 0.6, to.z + fz * 0.6], [to.x - fx * 0.6, to.z - fz * 0.6]].find(([x, z]) => canStand(x, z)) || freeSpot(to.x, to.z);
+      if (c.appr) { [ax, az] = c.appr; c.appr = null; } /* 指定從哪一邊走進座位（椅子從旁邊坐進去，不會穿過椅背） */
       const hop = c.hop; c.hop = 0; /* 要跳上去的東西（彈跳床）：走到外圈站得到的地方，最後一下用跳的上去，腳不會穿過床邊 */
       if (hop) { const dx = f.x - to.x, dz = f.z - to.z, L = Math.hypot(dx, dz) || 1; for (let d = 0.3; d < 4; d += 0.1) { const x = to.x + dx / L * d, z = to.z + dz / L * d; if (canStand(x, z)) { [ax, az] = [x, z]; break; } } to.hop = hop; }
       const pts = [...(findPath(f.x, f.z, ax, az) || []), [ax, az], ...(hop ? [] : [[to.x, to.z]])], len = pts.reduce((a, q, k) => a + Math.hypot(q[0] - (k ? pts[k - 1][0] : f.x), q[1] - (k ? pts[k - 1][1] : f.z)), 0);
@@ -145,11 +147,11 @@ function actGo(fn) {
   });
   walkPanel();
 }
-const walkingIn = () => localChars().some(c => c.walkIn);
+const walkingIn = () => localChars().some(c => c.walkIn && !c.ghost); /* 不在島上的人（ghost）不算：不然活動會一直等他走到 */
 function walkPanel() { $('#act-panel').classList.toggle('walking', walkingIn()); }
 function tickWalkIn(dt) {
   let any = false;
-  localChars().forEach(c => { const Wk = c.walkIn; if (!Wk) return; any = true; Wk.t += dt;
+  localChars().forEach(c => { const Wk = c.walkIn; if (!Wk) return; if (c.ghost) { c.walkIn = null; return; } any = true; Wk.t += dt;
     let step = Wk.speed * dt;
     /* 兩個人走同一條路：各走路的一邊（左右錯開 0.3 公尺），不會疊在一起 */
     const side = duo() || localChars().filter(q => q.walkIn).length > 1 ? (pairSlot(localChars().indexOf(c)) ? 0.3 : -0.3) : 0;
@@ -640,7 +642,7 @@ function endAct() {
   chars.forEach(c => { c.bouncing = false; });
   if (walkBack && Math.hypot(walkBack[0] - me().x, walkBack[1] - me().z) > 0.5) { const pts = findPath(me().x, me().z, walkBack[0], walkBack[1]); if (pts) { me().path = { x: walkBack[0], z: walkBack[1], pts, i: 0 }; me().stuck = 0; } }
 }
-$('#ap-close').onclick = () => { sfx('click'); endAct(); };
+$('#ap-close').onclick = () => { sfx('click'); if (act?.noExit?.()) { msg('還在轉喔，到站才能下來～'); return; } endAct(); };
 // 兩個人坐成一排：中心、朝向、間距
 function sitPair(x, y, z, ry, gap = 0.5, pose = 'sit') {
   const rx = -Math.cos(ry), rz = Math.sin(ry);
@@ -706,6 +708,15 @@ const SP = [
   { id: 'santa', sc: 'out', x: 0, z: 0, r: 1.8, icon: '🎅', name: '聖誕老公公', run: santaGift, pos: () => SEASON.santa?.o.position || { x: 999, z: 999 }, hide: () => !SEASON.santa },
   { id: 'wardrobe', sc: 'in', x: -5.7, z: -1.2, icon: '👗', name: '衣櫃', run: () => openLooks() },
 ];
+/* 遊樂園、咖啡館、潮池 */
+SP.push(
+  { id: 'wheel', sc: 'out', x: gateOf('wheel').x, z: gateOf('wheel').z, r: 2.4, icon: '🎡', name: '摩天輪', run: () => actRide('wheel') },
+  { id: 'cups', sc: 'out', x: gateOf('cups').x, z: gateOf('cups').z, r: 2.2, icon: '☕', name: '旋轉咖啡杯', run: () => actRide('cups') },
+  { id: 'carousel', sc: 'out', x: gateOf('carousel').x, z: gateOf('carousel').z, r: 2.2, icon: '🎠', name: '旋轉木馬', run: () => actRide('carousel') },
+  { id: 'cotton', sc: 'out', x: FAIR.cotton.x, z: FAIR.cotton.z + 1.5, r: 1.8, icon: '🍭', name: '棉花糖', run: () => actCotton() },
+  { id: 'cafe', sc: 'out', x: FAIR.tables[0].x + 1.2, z: (FAIR.tables[0].z + FAIR.tables[1].z) / 2, r: 2.6, icon: '☕', name: '海邊咖啡館', run: () => actCafe() },
+  { id: 'pool', sc: 'out', x: FAIR.pool.x + 1.9, z: FAIR.pool.z, r: 2, icon: '🦀', name: '潮池', run: () => actPool() },
+);
 /* 島上的居民：走近會出現名字，按「聊天」可以跟他說話 */
 const npcBy = id => npcList().find(c => c.def.id === id);
 NPCS.forEach(d => SP.push({ id: 'npc_' + d.id, sc: 'out', x: 999, z: 999, r: 1.9, icon: d.icon, name: d.name, npc: d.id, dyn: () => [d.icon, d.name + npcBadge(d.id)], run: () => openNpc(d.id), pos: () => { const c = npcBy(d.id); return c?.vis ? c : { x: 999, z: 999 }; }, hide: () => !npcBy(d.id)?.vis }));
@@ -1941,6 +1952,7 @@ function placeRoots(dt) {
       if (c.av.pose !== n.pose) c.av.setPose(n.pose);
       c.av.holdHand(n.hand === 'L' ? -1 : n.hand === 'F' ? 1 : 0);
       // 對方在船上：座位直接用我畫面上的船算（不用等網路位置，才不會抖、不會漂在海上）
+      if (RIDES[n.act] && n.y != null && (c.sc || 'out') === scene) { const S_ = seatOf(n.act, c.i === 1 ? 1 : 0); if (S_ && Math.hypot(S_.x - c.x, S_.z - c.z) < 4) { c.x = S_.x; c.z = S_.z; c.y = S_.y + (RIDES[n.act].pose === 'floor' ? 0.02 : 0) - HIP; c.ry = S_.ry; } } /* 對方在遊樂設施上：照我這邊的設施位置畫（兩邊轉的角度一樣，不會抖） */
       if (n.act === 'boat' && W?.boat && (c.sc || 'out') === scene) { const S_ = boatSeat(!MP.driving); c.x = S_.x; c.z = S_.z; c.y = S_.y; c.ry = S_.ry; }
     }
   }
@@ -2751,7 +2763,7 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta()); T += dt;
   if (!W) return;
   // 時間：一小時 = 36 秒
-  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
+  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
   const k = setTimeOfDay(W, OUT, preview.on ? 17.6 : act?.tod ?? st.tod, cam.position); /* act.tod：看夕陽時的夕陽預覽 */
   { const pp = me().av.root.position, gx = Math.round(pp.x / 3) * 3, gz = Math.round(pp.z / 3) * 3; W.sunL.target.position.set(gx, 0, gz); W.sunL.position.x += gx; W.sunL.position.z += gz; } /* 影子框跟著玩家 */
   W.water.material.uniforms.uTime.value = T; if (W.surf) W.surf.material.uniforms.uTime.value = T;
@@ -3472,6 +3484,69 @@ function useThing(u, o) {
     case 'xtree': me().av.emote('cheer', 1.2); burst('star', new THREE.Vector3(o.x, gy + 2.4, o.z), 14, 0.8); sfx('chime'); toast(`🎄 ${pick(['樹上的星星閃了一下', '聖誕球映著你們兩個的臉', '許一個聖誕願望吧'])}`); if (daily('xtree')) addLove(1); return;
     case 'treat': me().av.emote('eat', 1.4); toast(`🍬 ${pick(['甜甜的，是聖誕節的味道', '捨不得吃，只咬了一小口', '分一半給另一半'])}`); if (daily('treat')) addLove(1); return;
   }
+}
+/* ---------- 遊樂設施：走到上車處 → 等設施停下來 → 跳進座位 → 跟著設施轉一整輪 → 停下來再跳下來 ---------- */
+const RIDES = { wheel: { name: '🎡 摩天輪', pose: 'floor', hello: '慢慢升到最高的地方，整座小島都在腳下。', top: ['在最高點偷偷牽了手', '從這裡看得到我們的小木屋耶', '好像全世界只剩我們兩個'] },
+  cups: { name: '☕ 旋轉咖啡杯', pose: 'floor', hello: '抓緊杯子，要轉囉！', top: ['轉得頭好暈，笑到停不下來', '你轉得比我還用力！'] },
+  carousel: { name: '🎠 旋轉木馬', pose: 'horse', hello: '騎著木馬，跟著音樂一上一下。', top: ['你騎的那匹比較帥', '好像回到小時候'] } };
+function actRide(k) {
+  if (MP.role === 'g') { toast('🎡 朋友來玩的時候，在旁邊看島主玩就好喔'); return; }
+  const R = RIDES[k], g = gateOf(k), two = duo(), who = [me(), ...(two && !you().remote ? [you()] : [])], slot = c => c === me() ? (myIdx() === 1 ? 1 : 0) : 1; /* 只有真的在島上的人才上車；兩個人一人一個座位 */
+  const rx = Math.cos(g.ry), rz = -Math.sin(g.ry); let state = 'walk', boardN = -1, said = -1, topSaid = false;
+  actGo(() => who.forEach(c => { const sd = two ? (slot(c) ? 0.45 : -0.45) : 0; c.locked = true; c.path = null; c.x = g.x + rx * sd; c.z = g.z + rz * sd; c.ry = g.ry + Math.PI; c.y = null; c.av.setPose('stand'); }));
+  const board = () => { const s = rideState(k); boardN = s.n; state = 'ride'; sfx('pop');
+    who.forEach(c => { const S_ = seatOf(k, slot(c)); if (!S_) return; const px = c.x, pz = c.z, y0 = groundY(c); c.x = S_.x; c.z = S_.z; c.y = S_.y + (R.pose === 'floor' ? 0.02 : 0) - HIP; c.ry = S_.ry; c.av.setPose(R.pose); c.glide = { dx: px - c.x, dy: y0 - c.y, dz: pz - c.z, t: 0, arc: Math.max(0.6, S_.y - y0 + 0.4) }; c.av.emote('cheer', 0.5); });
+    msg(R.hello); };
+  beginAct(k, R.name, '走到上車的地方…', {
+    focus: () => { const S_ = state === 'ride' ? seatOf(k, 0) : null; return S_ ? new THREE.Vector3(S_.x, S_.y + 0.6, S_.z) : new THREE.Vector3(g.x, standH(g.x, g.z) + 1.2, g.z); }, near: () => (k === 'wheel' && state === 'ride' ? 1.25 : 1.1),
+    back: [g.x, g.z], hop: 0.9, camYaw: g.ry, camPitch: 0.32, noExit: () => state === 'ride' || state === 'done', /* 轉的時候不能下車（不會從半空中跳下來） */
+    update() {
+      const s = rideState(k);
+      if (state === 'walk' || state === 'wait') { if (walkingIn()) return; state = 'wait';
+        if (!s.running && s.left > 2.2) return board();
+        const sec = Math.ceil(s.running ? s.next : s.left + RIDE_GAP(k)); if (sec !== said) { said = sec; msg(`排隊中…下一班還有 ${sec} 秒`); } return; }
+      if (state === 'ride') {
+        who.forEach(c => { if (c.glide && c.glide.t < 1) return; const S_ = seatOf(k, slot(c)); if (S_) { c.x = S_.x; c.z = S_.z; c.y = S_.y + (R.pose === 'floor' ? 0.02 : 0) - HIP; c.ry = S_.ry; } }); /* 坐在杯底／車廂底：腳往前伸，不會穿出底部 */
+        if (s.running && s.p > 0.45 && !topSaid) { topSaid = true; msg(pick(R.top)); if (two) burst('heart', midPos(1.0), 8, 0.4); if (st.useDay?.d !== st.day || !st.useDay.k.includes('ride_' + k)) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('ride_' + k); addLove(3, null, 'ride_' + k); addMemo(R.name.slice(0, 2), two ? `一起坐了${R.name.slice(2)}` : `坐了${R.name.slice(2)}`); } }
+        if (!s.running && s.n > boardN) { state = 'done'; msg('到站囉！'); setTimeout(() => { if (act?.id !== k) return; who.forEach(c => { const sd = two ? (slot(c) ? 0.45 : -0.45) : 0; c.x = g.x + rx * sd; c.z = g.z + rz * sd; c.y = null; }); endAct(); }, 600); } } /* 跳回上車的地方 */
+    },
+  });
+}
+const RIDE_GAP = k => 0; /* 停下來時剩不到 2 秒就等下一班 */
+/* ---------- 棉花糖車：買一支，拿在手上邊走邊吃 ---------- */
+function candyItem() { const g = new THREE.Group(), st2 = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 5), toon('#f4efe6')); st2.position.z = 0.12; st2.rotation.x = 1.2; g.add(st2); const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), toon('#ffb3d1')); fl.position.set(0, 0.11, 0.2); fl.scale.set(1, 1.2, 1); g.add(fl); return g; }
+function actCotton() {
+  const C = FAIR.cotton, x = C.x, z = C.z + 1.35, two = duo();
+  if ((st.coins || 0) < 15) { toast('🍭 一支棉花糖 15 🪙，島幣不夠喔'); return; }
+  actGo(() => { seat(me(), x - (two ? 0.4 : 0), standH(x, z), z, Math.PI, 'stand'); if (two) seat(you(), x + 0.4, standH(x, z), z, Math.PI, 'stand'); }, 250);
+  let got = false; const give = () => { if (got) return; got = true; addCoins(-15); localChars().forEach(c => { c.av.emote('interact', 1.2); setTimeout(() => c.av.setItem(candyItem()), 1100); }); sfx('chime'); msg(two ? '一人一支，粉紅色的、軟綿綿的。' : '粉紅色的棉花糖，軟綿綿的。'); };
+  beginAct('cotton', '🍭 棉花糖', '老闆，兩支棉花糖！', { focus: () => new THREE.Vector3(x, standH(x, z) + 1.1, z - 0.4), back: [x, z + 0.9], near: () => 0.9,
+    update() { if (!walkingIn() && !got) give(); },
+    btns: [{ t: '吃一口', main: true, fn: () => { me().av.emote('eat', 1.4); sfx('pop'); if (two) setTimeout(() => you().av.emote('eat', 1.4), 500); msg(pick(['甜甜的，在嘴裡化掉了', '黏到鼻子上了', two ? '餵你吃一口' : '好甜'])); if (st.useDay?.d !== st.day || !st.useDay.k.includes('cotton')) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('cotton'); addLove(2); } } }],
+    end() { localChars().forEach(c => c.av.setItem(null)); } });
+}
+/* ---------- 海邊咖啡館：從椅子旁邊坐進去，點一杯飲料看海 ---------- */
+const CAFE_MENU = [['☕', '海鹽拿鐵', 20], ['🍋', '檸檬冰茶', 20], ['🍫', '熱可可', 20], ['🥤', '芒果冰沙', 25]];
+function cupItem(c) { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.11, 10), toon('#f7f2e8')); b.position.set(0, 0, 0.08); g.add(b); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 10), toon(c)); t.position.set(0, 0.051, 0.08); g.add(t); return g; }
+function actCafe() {
+  const F = fairParts(), ti = 0, T = FAIR.tables[ti], two = duo(), chairs = [F.chairs?.[ti * 2], F.chairs?.[ti * 2 + 1]];
+  const seatAt = i => { const o = chairs[i], cz = T.z + (i ? 0.62 : -0.62), y = (() => { if (!o) return standH(T.x, cz) + 0.45; o.updateMatrixWorld(true); _rc.set(new THREE.Vector3(T.x, standH(T.x, cz) + 3, cz), new THREE.Vector3(0, -1, 0)); const h = _rc.intersectObject(o, true)[0]; return h ? h.point.y : standH(T.x, cz) + 0.45; })(); return { x: T.x, z: cz, y, ry: i ? Math.PI : 0 }; };
+  const put = (c, i) => { const S_ = seatAt(i); seat(c, S_.x, S_.y - HIP, S_.z, S_.ry, 'sit'); c.appr = [S_.x + 0.62, S_.z]; }; /* 從椅子的側邊（靠島那一側）坐進去 */
+  actGo(() => { put(me(), myIdx() === 1 ? 1 : 0); if (two && !you().remote) put(you(), 1); }, 250);
+  const order = () => openDlg('☕ 海邊咖啡館', `<p class="muted">吹著海風，點一杯吧</p><div class="grid3">${CAFE_MENU.map(([ic, n, p], i) => `<button type="button" class="cell" data-i="${i}" style="border:0"><span class="e">${ic}</span>${esc(n)}<small>${p} 🪙</small></button>`).join('')}</div>`);
+  beginAct('cafe', '☕ 海邊咖啡館', '坐在海邊，看著浪一波一波打上來。', { focus: () => new THREE.Vector3(T.x - 0.6, standH(T.x, T.z) + 1.0, T.z), back: [T.x + 1.6, T.z], camYaw: Math.PI / 2, camPitch: 0.3, near: () => 0.95, look: 1,
+    btns: [{ t: '點飲料', main: true, fn: () => { order(); document.querySelectorAll('#dlg-body [data-i]').forEach(b => b.onclick = () => { const [ic, n, pr] = CAFE_MENU[+b.dataset.i]; $('#dlg').close(); if ((st.coins || 0) < pr) { toast('島幣不夠喔'); return; } addCoins(-pr); sfx('chime'); const col = { '☕': '#c89a6a', '🍋': '#f3d35a', '🍫': '#6a3a22', '🥤': '#ffb340' }[ic]; localChars().forEach(c => c.av.setItem(cupItem(col))); msg(`${ic} ${n}來了，${pick(['香香的', '冰冰涼涼', '好暖', '甜甜的'])}。`); if (st.useDay?.d !== st.day || !st.useDay.k.includes('cafe')) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('cafe'); addLove(3); addMemo('☕', `在海邊咖啡館喝了${n}`); } }); } },
+      { t: '喝一口', fn: () => { me().av.emote('eat', 1.2); if (two) setTimeout(() => you().av.emote('eat', 1.2), 600); } },
+      two && { t: '聊聊天', fn: () => { me().av.emote('sittalk', 2.4); setTimeout(() => you().av.emote('laugh', 1.8), 800); msg(pick(['聊到夕陽都下山了', '你說的話讓我笑到停不下來', '下次再來這裡約會吧'])); } }].filter(Boolean),
+    end() { localChars().forEach(c => c.av.setItem(null)); } });
+}
+/* ---------- 潮池：蹲在石頭邊看螃蟹、小魚 ---------- */
+function actPool() {
+  const P = FAIR.pool, two = duo(), R = 0.62 * P.s + 0.35, a0 = 0; /* 從靠島的那一側（東邊）蹲下來 */
+  const at = i => { const a = a0 + (two ? (i ? 0.45 : -0.45) : 0), x = P.x + Math.cos(a) * R, z = P.z + Math.sin(a) * R; return [x, z, Math.atan2(P.x - x, P.z - z)]; };
+  actGo(() => { const [x, z, ry] = at(myIdx() === 1 ? 1 : 0); seat(me(), x, standH(x, z), z, ry, 'crouch'); if (two && !you().remote) { const [x2, z2, r2] = at(1); seat(you(), x2, standH(x2, z2), z2, r2, 'crouch'); } }, 250);
+  beginAct('pool', '🦀 潮池', '石頭縫裡有小螃蟹和小魚在游。', { focus: () => new THREE.Vector3(P.x, standH(P.x, P.z) + 0.6, P.z), back: [P.x + R + 1, P.z], camYaw: Math.PI / 2 + 0.3, camPitch: 0.5, near: () => 0.7,
+    btns: [{ t: '戳戳海葵', main: true, fn: () => { me().av.emote('pickup', 1.2); msg(pick(['海葵縮起來了！', '一隻小螃蟹橫著跑走了', '水裡有一條透明的小魚', '撿到一顆圓圓的小貝殼'])); if (st.useDay?.d !== st.day || !st.useDay.k.includes('pool')) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; st.useDay.k.push('pool'); addLove(1); } } }] });
 }
 /* ---------- 彈跳床：跳上床面、在上面一直彈、跳下來 ---------- */
 const TRAMP = { T: 0.95, H: 0.85 };

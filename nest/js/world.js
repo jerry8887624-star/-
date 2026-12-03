@@ -7,6 +7,7 @@ function mv(o, [dx, dz]) { if (Array.isArray(o)) return typeof o[0] === 'number'
 const DDX = shr(27, 0)[0] - 27; /* 碼頭往外移的距離 */
 import { M, load, one, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { FAIR, buildFair, gateOf } from './fair.js';
 
 // 各個活動的位置（main.js 用）
 export const SPOTS = {
@@ -470,6 +471,8 @@ export const VILLAGE = {
 /* 門口（out：門外幾公尺；out 是負的＝屋子裡面） */
 export function doorOf(h, out = 0.9) { const lx = h.door * h.s, lz = h.hd * h.s + out, c = Math.cos(h.ry), sn = Math.sin(h.ry); return { x: h.x + lx * c + lz * sn, z: h.z - lx * sn + lz * c, ry: h.ry }; }
 function houseBox(h, pad = 0) { const sw = Math.abs(Math.sin(h.ry)) > 0.5, a = (sw ? h.hd : h.hw) * h.s + pad, b = (sw ? h.hw : h.hd) * h.s + pad; return [h.x - a, h.z - b, h.x + a, h.z + b]; }
+/* 遊樂園、咖啡館、潮池附近不長樹 */
+const nearFair = (x, z) => Math.hypot(x - FAIR.wheel.x, z - FAIR.wheel.z) < 8 || Math.hypot(x - FAIR.cups.x, z - FAIR.cups.z) < 5.5 || Math.hypot(x - FAIR.carousel.x, z - FAIR.carousel.z) < 5 || Math.hypot(x - FAIR.cotton.x, z - FAIR.cotton.z) < 2.5 || Math.hypot(x - FAIR.cafe.x, z - FAIR.cafe.z) < 5.5 || FAIR.tables.some(t => Math.hypot(x - t.x, z - t.z) < 3) || Math.hypot(x - FAIR.pool.x, z - FAIR.pool.z) < 3.5;
 const nearHouse = (x, z, m) => Object.values(VILLAGE).some(h => { const [x0, z0, x1, z1] = houseBox(h, m), d = doorOf(h, 1.5); return (x > x0 && x < x1 && z > z0 && z < z1) || Math.hypot(x - d.x, z - d.z) < m + 1; });
 function buildVillage(S, W) {
   const jobs = []; W.village = {};
@@ -491,7 +494,7 @@ function buildRanch(S, W) {
 }
 /* ---------- 碰撞照模型的真實形狀：量 0.3–1.6 公尺高（會撞到身體的高度）實心部分的範圍 ---------- */
 /* 樹葉、陽傘這種在頭上的不算；坐、躺的地方由活動自己把人放上去，不受影響 */
-const SOLID = new Set(['open-stable-dbf2d5', 'hammock', 'lifeguard-tower-183c37', 'logBench', 'water-trough-df3ced', 'chicken-coop-371f97', 'hay-bale-079e8c', 'deckChair', 'ice-cream-kiosk-on-40a568', 'taverna-table-set-6b4bc1', 'melon-cart-75f0cc', 'roadside-farm-stand-e218ca', 'lighthouse']);
+const SOLID = new Set(['kafeneio-25e357', 'kafeneio-table-6d2b91', 'painted-taverna-chair-f4e97e', 'cotton-candy-cart-b6ab7d', 'open-stable-dbf2d5', 'hammock', 'lifeguard-tower-183c37', 'logBench', 'water-trough-df3ced', 'chicken-coop-371f97', 'hay-bale-079e8c', 'deckChair', 'ice-cream-kiosk-on-40a568', 'taverna-table-set-6b4bc1', 'melon-cart-75f0cc', 'roadside-farm-stand-e218ca', 'lighthouse']);
 function solidify(S) {
   const v = new THREE.Vector3();
   for (const o of props) {
@@ -514,7 +517,7 @@ const HUB = { x: 0, z: 9.4 };
 function pathDests() { const LHD = { x: HILL.x - 0.2 + 4.6, z: HILL.z - 0.2 + 1.2 };
   return [['⛪ 小教堂', CHAPEL.bell.x, CHAPEL.bell.z + 2.2], ['🍓 農田', FARM.field.x1 + 1.6, (FARM.field.z0 + FARM.field.z1) / 2], ['🐑 牧場', FARM.pasture.x + FARM.pasture.w / 2 + 2, FARM.pasture.z],
     ['🗼 燈塔', LHD.x + 1.5, LHD.z + 1.5], ['🐴 拴馬樁', RANCH.rail.x - 1.6, RANCH.rail.z + 2.6], ['⚓ 碼頭', DOCK.x0 - 1.2, 0], ['🔥 營火', SPOTS.campfire.x - 1.8, SPOTS.campfire.z + 1.2],
-    ['🧘 瑜伽教室', YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2], ['🧺 野餐', SPOTS.picnic.x + 1.6, SPOTS.picnic.z - 1.4], ['🪢 鞦韆', SPOTS.swing.x + 1.5, SPOTS.swing.z + 2.2]]; }
+    ['🧘 瑜伽教室', YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2], ['🧺 野餐', SPOTS.picnic.x + 1.6, SPOTS.picnic.z - 1.4], ['🪢 鞦韆', SPOTS.swing.x + 1.5, SPOTS.swing.z + 2.2], ['🎡 摩天輪', gateOf('wheel').x, gateOf('wheel').z + 1.2], ['🎠 遊樂園', (FAIR.cups.x + FAIR.carousel.x) / 2, FAIR.cotton.z + 1.6], ['☕ 海邊咖啡館', FAIR.cafe.x - 2.4, FAIR.cafe.z]]; }
 /* 先用直線估計路會經過哪裡（種隨機花草時避開），真正的路蓋好房子之後再用 A* 算 */
 function onPath(x, z, m) { for (const [, tx, tz] of pathDests()) { const ux = tx - HUB.x, uz = tz - HUB.z, L2 = ux * ux + uz * uz, k = Math.max(0, Math.min(1, ((x - HUB.x) * ux + (z - HUB.z) * uz) / L2)); if (Math.hypot(HUB.x + ux * k - x, HUB.z + uz * k - z) < m) return true; } return false; }
 function astar(sx, sz, tx, tz) {
@@ -579,7 +582,7 @@ export async function buildIsland(S) {
   W.yoga = buildYoga(S); window.__yoga = W.yoga;
   CIRCLES.push([DOGHOUSE.x, DOGHOUSE.z, 0.62]); /* 人不會穿過狗屋（狗狗自己可以走進去） */
   const dogHouseJob = one(S, 'backyard-doghouse-50a492', DOGHOUSE.x, DOGHOUSE.z, DOGHOUSE.ry, 1).then(o => { W.doghouse = o; });
-  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W); buildCritters(S, W);
+  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W), fairJob = buildFair(S, W); buildCritters(S, W);
   W.water = makeWater(); S.add(W.water); W.surf = makeSurf(); S.add(W.surf);
   W.sky = makeSky(); S.add(W.sky.g); const starJob = buildStarDome(W);
   W.hemi = new THREE.HemisphereLight('#dff2ff', '#a89a70', 1); S.add(W.hemi);
@@ -605,7 +608,7 @@ export async function buildIsland(S) {
 
   // 碰撞：小屋（含前廊）、碼頭兩側是海（walkable 會擋）
   BOXES.push([-4.1, -12.2, 4.1, -4.1]);
-  const r = seeded(42), near = (x, z, d) => Object.values(SPOTS).some(s => Math.hypot(s.x - x, s.z - z) < d) || (Math.abs(x) < 9 && z > -13 && z < 9.5) || (x > DOCK.x0 - 3 && Math.abs(z) < 4) || Math.hypot(x - YOGA.x, z - YOGA.z) < 5.5 || inRect(x, z, CHAPEL.terrace, 3) || inRect(x, z, FARM.field, 2.5) || inRect(x, z, { x0: FARM.pasture.x - 5.5, x1: FARM.pasture.x + 5.5, z0: FARM.pasture.z - 4.5, z1: FARM.pasture.z + 4.5 }, 0) || Math.hypot(x - FARM.well.x, z - FARM.well.z) < 2.5 || Math.hypot(x - FARM.stand.x, z - FARM.stand.z) < 2.5 || (Math.abs(x) < 7 && z > 7 && z < BEACH.deck.z1 + 3) || Math.hypot(x - RANCH.rail.x, z - RANCH.rail.z) < 5.5 || nearHouse(x, z, 2) || onPath(x, z, 2.2); /* 小教堂、農田、牧場、木棧道附近不亂長東西 */ /* 瑜伽木棧旁不長樹，鏡頭不被擋 */
+  const r = seeded(42), near = (x, z, d) => Object.values(SPOTS).some(s => Math.hypot(s.x - x, s.z - z) < d) || (Math.abs(x) < 9 && z > -13 && z < 9.5) || (x > DOCK.x0 - 3 && Math.abs(z) < 4) || Math.hypot(x - YOGA.x, z - YOGA.z) < 5.5 || inRect(x, z, CHAPEL.terrace, 3) || inRect(x, z, FARM.field, 2.5) || inRect(x, z, { x0: FARM.pasture.x - 5.5, x1: FARM.pasture.x + 5.5, z0: FARM.pasture.z - 4.5, z1: FARM.pasture.z + 4.5 }, 0) || Math.hypot(x - FARM.well.x, z - FARM.well.z) < 2.5 || Math.hypot(x - FARM.stand.x, z - FARM.stand.z) < 2.5 || (Math.abs(x) < 7 && z > 7 && z < BEACH.deck.z1 + 3) || Math.hypot(x - RANCH.rail.x, z - RANCH.rail.z) < 5.5 || nearHouse(x, z, 2) || nearFair(x, z) || onPath(x, z, 2.2); /* 小教堂、農田、牧場、木棧道附近不亂長東西 */ /* 瑜伽木棧旁不長樹，鏡頭不被擋 */
   const ring = (n, rmin, rmax, avoid, f) => { const out = []; let k = 0; while (out.length < n && k++ < n * 40) { const a = r() * Math.PI * 2, R = shoreR(Math.cos(a), Math.sin(a)), d = R - rmin - r() * (rmax - rmin), x = Math.cos(a) * d, z = Math.sin(a) * d; if (!near(x, z, avoid) && walkable(x, z) && groundH(x, z) > 0.05) out.push(f(x, z, r())); } return out; };
   const inland = (n, avoid, f) => { const out = []; let k = 0; while (out.length < n && k++ < n * 50) { const x = (r() - 0.5) * 44 * K, z = (r() - 0.5) * 44 * K, R = shoreR(x, z); if (Math.hypot(x, z) < R - 12 && !near(x, z, avoid)) out.push(f(x, z, r())); } return out; };
 
@@ -660,7 +663,7 @@ export async function buildIsland(S) {
     ...[[DOCK.x1 - 0.6, 1.0], [30 + DDX, -0.8], shr(-14, 24)].map(([x, z]) => animal(S, 'gull', x, z, { s: 1.2, roam: 1.5, speed: 0.3 })),
     ...[[40 + DDX, 4], [38 + DDX, -4], [44 + DDX, 2], [42 + DDX, -6]].map(([x, z]) => animal(S, 'fish', x, z, { s: 0.7, roam: 4, speed: 0.8, swim: true, y: -0.5 })),
   ];
-  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, farmJob, ranchJob, villageJob, dogHouseJob, starJob]);
+  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, farmJob, ranchJob, villageJob, fairJob, dogHouseJob, starJob]);
   solidify(S); /* 照模型真正的形狀補碰撞（攤車、馬廄、吊床、長椅…），人和狗都不會穿過去 */
   await buildPaths(S, W); /* 房子、樹都放好了，才算小路 */
   // 狗一開始待在家附近，main.js 會設定 follow
