@@ -22,6 +22,7 @@ const W = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log
 
 /* 不測的地點：換場景的門、會改到存檔裡重要東西的（送出、購買）只截圖不按 */
 const SKIP = ['door', 'exit'];
+const QUIET = ['ball']; /* 反應是畫面上的動作、不跳提示（踢球：球會飛出去） */
 const NO_PRESS = ['wardrobe', 'mailbox', 'fridge', 'santa', 'tree', 'gh', 'puzzle'];
 const LONG_EXIT = ['snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse', 'cups', 'wheel', 'carousel']; /* 水上、騎馬、遊樂設施：離開要先回到岸上／下馬／到站，給比較久 */
 const FAR_M = 60; /* 路線超過這麼多公尺才算太遠（用路線長度判斷，不用秒數：測試用的瀏覽器畫面張數很低，走路會比真的手機慢很多） */
@@ -43,7 +44,7 @@ function initScript(seed) {
   const tick = () => { window.__pt.frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   addEventListener('error', e => window.__pt.errs.push(String(e.message || e)));
   addEventListener('unhandledrejection', e => window.__pt.errs.push('promise: ' + String(e.reason?.message || e.reason)));
-  addEventListener('DOMContentLoaded', () => { const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const s = t.textContent.trim(); if (s && window.__pt.toasts[window.__pt.toasts.length - 1] !== s) window.__pt.toasts.push(s); }).observe(t, { childList: true, characterData: true, subtree: true }); });
+  addEventListener('DOMContentLoaded', () => { const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const s = t.textContent.trim(), now = performance.now(); if (s && !(window.__pt.lastT === s && now - window.__pt.lastAt < 400)) window.__pt.toasts.push(s); window.__pt.lastT = s; window.__pt.lastAt = now; }) /* 同一句話連續出現兩次也要記（例如連關兩盞燈），只濾掉同一次更新觸發的重複 */.observe(t, { childList: true, characterData: true, subtree: true }); });
 }
 const SAVE = { started: true, tut: 9, names: ['巡島A', '巡島B'], rt: 1, born: 300, playDays: 40, love: 4000, coins: 3000, qaSeen: 'x', surpriseSeen: 'x', freeTip: 1, low: true, pantry: { 雞蛋: 4, 牛奶: 2, 草莓: 4, 番茄: 2, 小丑魚: 2, 檸檬: 1 } };
 
@@ -90,7 +91,7 @@ async function visit(P, s, rep) {
     if (n.act || n.dlg) { started = true; break; }
     /* 到了、沒有開活動也沒有對話框：一按就完成的小動作（開燈、澆花、沖腳…），要有提示訊息才算有反應 */
     if (!n.path && !n.walkIn && i > 1 && (++idle) >= 3) { const sp = await A.evaluate(id => { const N = window.__nest, s = N.SP.find(x => x.id === id), p = s.pos?.() || s, m = N.me(); return { d: Math.hypot(m.x - p.x, m.z - p.z), r: s.r || 2.2, toasts: window.__pt.toasts.slice(window.__pt.t0 || 0) }; }, s.id);
-      if (sp.d < sp.r + 1.5) { r.kind = 'instant'; r.walkSec = Math.round((Date.now() - t0) / 1000); if (!sp.toasts.length) issue('mid', '走到了，但按下去沒有任何反應（沒有活動、對話框或提示）', n); else r.note = sp.toasts.slice(-1)[0]; await shot(A, 'instant'); await finish(); return r; }
+      if (sp.d < sp.r + 1.5) { r.kind = 'instant'; r.walkSec = Math.round((Date.now() - t0) / 1000); if (!sp.toasts.length && !QUIET.includes(s.id)) issue('mid', '走到了，但按下去沒有任何反應（沒有活動、對話框或提示）', n); else r.note = sp.toasts.slice(-1)[0]; await shot(A, 'instant'); await finish(); return r; }
       if (plan === 'walk') { issue('high', `停在離地點 ${sp.d.toFixed(1)} 公尺的地方，沒有走到`, n); await shot(A, 'short'); break; } }
     if (n.path) idle = 0;
     if (plan === 'walk' && n.path) { const d = Math.hypot(n.x - last.x, n.z - last.z); still = d < 0.15 ? still + 1 : 0; if (still >= 5) { issue('high', '走到一半卡住（5 秒沒有前進）', n); await shot(A, 'stuck'); break; } }
