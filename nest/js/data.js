@@ -18,7 +18,7 @@ export function levelOf(love, days = 1e9) {
 // 等級獎勵
 export const REWARDS = { 2: '頭上小花（配件）', 4: '愛心光環（配件）', 3: '煙火有愛心形狀', 5: '小屋外的燈串會變色' };
 
-// 釣魚：[名稱, 表情, 機率權重, 最小公分, 最大公分, 說明]
+// 釣魚：[名稱, 表情, 機率權重, 最小公分, 最大公分, 說明, 什麼時候才有（沒寫＝一直都有；night 晚上；spring/summer/autumn/winter 季節）]
 export const FISH = [
   ['小丑魚', '🐠', 22, 6, 11, '橘白條紋，住在海葵裡'],
   ['藍色倒吊', '🐟', 20, 15, 30, '一直往前游，不太記得事情'],
@@ -30,6 +30,19 @@ export const FISH = [
   ['鮪魚', '🐟', 5, 60, 120, '好大一條！今晚吃生魚片'],
   ['瓶中信', '💌', 2, 0, 0, '瓶子裡有一張紙條…'],
   ['愛心魚', '💗', 1, 14, 22, '傳說兩個人一起釣到就會永遠在一起'],
+  ['夜光魷魚', '🦑', 9, 15, 35, '晚上會發出藍色的光，像海裡的星星', 'night'],
+  ['櫻花蝦', '🦐', 12, 3, 5, '粉紅色的小蝦，只在春天出現', 'spring'],
+  ['飛魚', '🐟', 12, 20, 35, '夏天會跳出海面飛好遠', 'summer'],
+  ['秋刀魚', '🐟', 12, 25, 40, '秋天最肥，烤起來好香', 'autumn'],
+  ['寒鰤', '🐟', 8, 50, 90, '冬天的海裡最好吃的魚', 'winter'],
+];
+/* 魚什麼時候釣得到：沒寫＝一直都有 */
+export const FISH_WHEN = { night: '🌙 晚上', spring: '🌸 春天', summer: '☀️ 夏天', autumn: '🍂 秋天', winter: '❄️ 冬天' };
+/* 釣竿：等級越高，收竿的時間越寬、線比較不容易斷、稀有的魚多一點 */
+export const RODS = [
+  { name: '竹竿', col: '#5a3a22', win: 1.15, ten: 1, rare: 1 },
+  { name: '碳纖維竿', col: '#2a3140', reel: '#4ab0e0', price: 150, win: 1.5, ten: 0.82, rare: 1.25, say: '收竿時間 1.5 秒、線比較不會斷' },
+  { name: '黃金捲線竿', col: '#d8a62a', reel: '#fff2b0', price: 400, win: 1.9, ten: 0.68, rare: 1.6, say: '收竿時間 1.9 秒、線很難斷、稀有的魚變多' },
 ];
 export const SHELLS = [['粉紅貝殼', '🐚'], ['海星', '⭐'], ['扇貝', '🦪'], ['海玻璃', '💎'], ['螺旋貝', '🌀'], ['心形石頭', '🤍']];
 export const FLOWERS = [['向日葵', '🌻', 'sunflower'], ['小雛菊', '🌼', 'wildflower'], ['玫瑰', '🌹', 'rose']];
@@ -149,7 +162,8 @@ export const DECOR = [
 export const MILESTONES = [
   ['fish3', '釣到 3 種不同的東西', s => Object.keys(s.fish || {}).length >= 3, 50, 'garden-birdbath-9671de'],
   ['fish6', '釣到 6 種不同的東西', s => Object.keys(s.fish || {}).length >= 6, 100, 'frontyard-gnome-997876'],
-  ['fish10', '釣魚圖鑑全部收集', s => Object.keys(s.fish || {}).length >= 10, 200, 'andon-floor-lantern-b1b7ea'],
+  ['fish10', '釣到 10 種不同的東西', s => Object.keys(s.fish || {}).length >= 10, 200, 'andon-floor-lantern-b1b7ea'],
+  ['fish15', '四季、白天晚上的魚全部收集', s => Object.keys(s.fish || {}).length >= 15, 300, 'garden-birdbath-9671de'],
   ['shell3', '撿到 3 種貝殼', s => Object.keys(s.shells || {}).length >= 3, 50, 'birdhouse-post-66d6c1'],
   ['shell6', '貝殼全部收集', s => Object.keys(s.shells || {}).length >= 6, 120, 'cherry'],
   ['castle3', '堆了 3 座沙堡', s => (s.castles || 0) >= 3, 60, 'windsock-d5df79'],
@@ -157,7 +171,7 @@ export const MILESTONES = [
 ];
 
 // 食材：釣到可以吃的魚（帶回家）、雞蛋
-export const EDIBLE = ['小丑魚', '藍色倒吊', '黃金鯛', '小章魚', '鮪魚', '愛心魚'];
+export const EDIBLE = ['小丑魚', '藍色倒吊', '黃金鯛', '小章魚', '鮪魚', '愛心魚', '夜光魷魚', '櫻花蝦', '飛魚', '秋刀魚', '寒鰤'];
 // 料理：[名字, 表情, 顏色, 需要的食材 { 名稱: 數量 }（'魚' = 任何一條魚）, 小島幣, 甜蜜值]
 export const RECIPES = [
   ['荷包蛋早餐', '🍳', '#f6d25a', { 雞蛋: 1 }, 6, 2],
@@ -171,6 +185,9 @@ export const RECIPES = [
   ['草莓牛奶', '🍓', '#f7c0cf', { 草莓: 2, 牛奶: 1 }, 14, 4],
   ['番茄炒蛋', '🍅', '#e8503a', { 番茄: 1, 雞蛋: 1 }, 12, 4],
   ['牛奶布丁', '🍮', '#f2d48a', { 牛奶: 1, 雞蛋: 1 }, 16, 5],
+  ['南瓜濃湯', '🎃', '#f2a03a', { 南瓜: 1, 牛奶: 1 }, 20, 5],
+  ['檸檬烤魚', '🍋', '#f2e070', { 魚: 1, 檸檬: 1 }, 18, 5],
+  ['檸檬塔', '🥧', '#f6e27a', { 檸檬: 1, 雞蛋: 1, 牛奶: 1 }, 24, 6],
   ['番茄義大利麵', '🍝', '#e8603a', {}, 3, 1],
   ['咖哩飯', '🍛', '#d8a030', {}, 3, 1],
 ];

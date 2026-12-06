@@ -611,3 +611,7 @@ body.dressing #hud, body.dressing #labels { opacity: 0; pointer-events: none; tr
 .npc-req .primary { width: 100%; }
 .quest.folk { width: 100%; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; }
 .quest.folk .fh { margin-left: 6px; color: #f06a8a; letter-spacing: 1px; font-weight: 400; }
+.chip[hidden] { display: none !important; }
+/* 食譜：缺材料的料理淡一點，下面一行「還差… → 去哪裡」可以點 */
+.shop button.lack { opacity: .78; }
+.shop button.lack .go { display: inline-block; margin-top: 3px; color: var(--rose); font-weight: 700; }

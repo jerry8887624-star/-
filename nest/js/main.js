@@ -5,7 +5,7 @@ import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K,
 import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
-import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
+import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
 import { Amb } from './amb.js';
 import { weatherAt, seasonOf, createWeatherFX, umbrellaItem, snowmanMesh, SEASON_DAYS, DAY0, dateOfDay } from './weather.js';
 import { initUpdates, showNewsOnce, APP_VER } from './update.js';
@@ -687,7 +687,8 @@ const SP = [
   { id: 'dining', sc: 'in', ...INSPOTS.dining, icon: '🍽️', name: '吃飯', run: actEat, hide: () => !IN?.dish.visible },
   { id: 'horse', sc: 'out', x: 0, z: 0, r: 2, icon: '🐴', name: '騎馬', run: () => actHorse(), pos: () => horseSpot(), hide: () => act?.id === 'horse' || !W?.horses?.length },
   { id: 'pasture', sc: 'out', x: FARM.pasture.x + FARM.pasture.w / 2 + 1.3, z: FARM.pasture.z, r: 2, icon: '🐑', name: '小牧場', run: () => actPasture() },
-  { id: 'field', sc: 'out', x: FARM.field.x1 + 1.1, z: (FARM.field.z0 + FARM.field.z1) / 2, r: 2, icon: '🍓', name: '採收', run: () => actField() },
+  { id: 'field', sc: 'out', x: FARM.field.x1 + 1.1, z: (FARM.field.z0 + FARM.field.z1) / 2, r: 2, icon: '🍓', name: '小農田', run: () => actField() },
+  { id: 'lemon', sc: 'out', x: FARM.field.x0 + 1.5, z: FARM.field.z0 - 0.55, r: 1.5, icon: '🍋', name: '檸檬樹', run: () => actLemon() },
   { id: 'well', sc: 'out', x: FARM.well.x + 1.1, z: FARM.well.z + 0.4, r: 1.4, icon: '🪣', name: '水井', run: () => useWell() },
   { id: 'bell', sc: 'out', x: CHAPEL.bell.x, z: CHAPEL.bell.z + 1.3, r: 1.8, icon: '🔔', name: '一起敲鐘', run: () => actBell() },
   { id: 'vow', sc: 'out', x: 0, z: 0, r: 1.8, icon: '💍', name: '小教堂', run: () => actVow(), pos: () => chapelDoor() },
@@ -1063,13 +1064,17 @@ function actBeach() {
 
 // ---------- 釣魚：拋竿 → 等浮標下沉 → 收竿 → 按住拉線（別讓線斷掉）→ 把魚拉上岸、舉起來 ----------
 function rodItem() {
-  const g = new THREE.Group(); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, 1.8, 6), toon('#5a3a22')); r.position.y = 0.85; g.add(r);
-  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10), toon('#c8c8d0')); reel.rotation.z = Math.PI / 2; reel.position.set(0.04, 0.15, 0); g.add(reel);
+  const R = RODS[rodLv()], g = new THREE.Group(); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, 1.8, 6), toon(R.col)); r.position.y = 0.85; g.add(r);
+  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10), toon(R.reel || '#c8c8d0')); reel.rotation.z = Math.PI / 2; reel.position.set(0.04, 0.15, 0); g.add(reel);
   const tip = new THREE.Object3D(); tip.position.y = 1.75; g.add(tip); g.userData.tip = tip; g.rotation.x = 0.9; return g;
 }
-function pickFish() { const lucky = surpriseIs('lucky'), w = f => f[2] < 6 && lucky ? f[2] * 3 : f[2]; /* 幸運日：稀有的魚機率三倍 */ const tot = FISH.reduce((s, f) => s + w(f), 0); let r = Math.random() * tot; for (const f of FISH) { r -= w(f); if (r <= 0) return f; } return FISH[0]; }
+/* 釣竿等級（兩個人共用一支：一個人升級，另一半也拿到新的） */
+const rodLv = () => clamp(st.rod | 0, 0, RODS.length - 1);
+/* 這條魚現在釣得到嗎（季節／晚上限定） */
+const fishNow = f => !f[6] || (f[6] === 'night' ? isNight() : seasonOf(st.day).k === f[6]);
+function pickFish() { const lucky = surpriseIs('lucky'), rk = RODS[rodLv()].rare, w = f => f[2] * (lucky && f[2] < 6 ? 3 : 1) * (f[2] < 10 && f[0] !== '舊靴子' ? rk : 1); /* 幸運日：稀有的魚機率三倍；好釣竿稀有的魚也多一點（靴子不會變多） */ const L = FISH.filter(fishNow), tot = L.reduce((s, f) => s + w(f), 0); let r = Math.random() * tot; for (const f of L) { r -= w(f); if (r <= 0) return f; } return L[0]; }
 // 釣上來的東西（3D）：魚用 Polyfork 的魚上色；章魚、靴子、瓶子用程式做
-const FISH_TINT = { 小丑魚: '#ff8a3a', 藍色倒吊: '#3a7ae0', 黃金鯛: '#f2c33a', 鮪魚: '#6a7ea0', 愛心魚: '#ff6a9a' };
+const FISH_TINT = { 小丑魚: '#ff8a3a', 藍色倒吊: '#3a7ae0', 黃金鯛: '#f2c33a', 鮪魚: '#6a7ea0', 愛心魚: '#ff6a9a', 櫻花蝦: '#ff9ab8', 飛魚: '#5ab0e8', 秋刀魚: '#a8b4c4', 寒鰤: '#4a6a8a' };
 async function catchModel(f, size) {
   const name = f[0], g = new THREE.Group(); let mixer = null;
   if (FISH_TINT[name]) {
@@ -1082,8 +1087,8 @@ async function catchModel(f, size) {
     }
   } else if (name === '寄居蟹' || name === '海星') {
     const m = await load(name === '寄居蟹' ? 'crab' : 'starfish'); if (m) { const o = name === '寄居蟹' ? SkeletonUtils.clone(m.scene) : cloneModel(m); o.scale.setScalar(name === '寄居蟹' ? 0.22 : 0.9); if (name === '海星') o.rotation.x = Math.PI / 2; g.add(o); }
-  } else if (name === '小章魚') {
-    const pm = toon('#ff7a8a'); const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), pm); head.scale.y = 1.2; g.add(head);
+  } else if (name === '小章魚' || name === '夜光魷魚') {
+    const pm = name === '小章魚' ? toon('#ff7a8a') : toon('#bfe8ff', { emissive: '#2a9adf' }); const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), pm); head.scale.y = 1.2; g.add(head);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, t = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.16, 4, 6), pm); t.position.set(Math.cos(a) * 0.08, -0.16, Math.sin(a) * 0.08); t.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); g.add(t); }
     [-1, 1].forEach(s => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), toon('#1a1a1a')); e.position.set(0.05 * s, 0.03, 0.1); g.add(e); });
   } else if (name === '舊靴子') {
@@ -1099,7 +1104,7 @@ async function catchModel(f, size) {
 }
 function actFish() {
   const fx = SPOTS.fishing.x;
-  const rod = rodItem(), bob = new THREE.Group();
+  let rod = rodItem(); const bob = new THREE.Group();
   const bb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), toon('#ff4a4a')); bob.add(bb); const bw = new THREE.Mesh(new THREE.SphereGeometry(0.091, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')); bob.add(bw);
   const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
   bob.visible = ln.visible = false; OUT.add(bob); OUT.add(ln);
@@ -1111,9 +1116,22 @@ function actFish() {
   const btns = () => {
     if (state === 'fight') setBtns([{ t: '按住收線', main: true, hold: on => { holding = on; } }]);
     else if (state === 'show' && EDIBLE.includes(fish.f[0])) setBtns([{ t: '🧊 帶回家', main: true, fn: takeHome }, { t: '放回海裡', fn: press }]);
+    else if (state === 'idle' && RODS[rodLv() + 1]) { const N = RODS[rodLv() + 1]; setBtns([{ t: '拋竿', main: true, fn: press }, { t: armed ? `確定換 🪙${N.price}` : `⬆️ ${N.name}`, fn: upgrade }]); }
     else setBtns([{ t: state === 'idle' ? '拋竿' : state === 'bite' ? '收竿！' : state === 'wait' ? '等魚上鉤…' : state === 'show' ? '放回海裡' : '…', main: true, dis: state === 'fly' || state === 'land', fn: press }]);
   };
+  /* 換更好的釣竿：先說新釣竿好在哪、要多少錢，再按一次才買 */
+  let armed = false;
+  const upgrade = () => {
+    const N = RODS[rodLv() + 1]; if (!N) return;
+    if (!armed) { armed = true; msg(`${N.name}：${N.say}（🪙${N.price}，你們有 🪙${st.coins || 0}）`); btns(); return; }
+    armed = false; if ((st.coins || 0) < N.price) { msg(`小島幣不夠，還差 🪙${N.price - (st.coins || 0)}。多釣幾條魚就有了！`); btns(); return; }
+    st.coins -= N.price; st.rod = rodLv() + 1; save(); updateChips();
+    rod = rodItem(); me().av.setItem(rod); me().av.reach(true);
+    me().av.emote('cheer', 1.6); you().av.emote('clap', 1.4); burst('star', headPos(me(), 1.2), 10, 0.5); sfx('chime');
+    addMemo('🎣', `換了新釣竿：${N.name}`); const tt = $('#ap-title'); if (tt) tt.textContent = `🎣 釣魚・${N.name}`; msg(`🎣 換成${N.name}了！${N.say}`); btns();
+  };
   const press = () => {
+    armed = false;
     if (state === 'idle') { me().av.emote('throw', 0.7); setState('fly'); bob.visible = ln.visible = true; flyT = 0; target.set(fx + 4 + rand(0, 2), 0, rand(-1.6, 1)); msg('咻～'); sfx('whoosh'); btns(); }
     else if (state === 'wait') { msg('太早了，魚被嚇跑了…再試一次'); reset(); }
     else if (state === 'bite') startFight();
@@ -1128,7 +1146,7 @@ function actFish() {
   };
   const startFight = async () => {
     const f = pickFish(), size = f[3] ? Math.round(rand(f[3], f[4])) : 0;
-    fish = { f, size, power: f[0] === '鮪魚' ? 1.6 : f[0] === '愛心魚' ? 1.4 : f[0] === '舊靴子' || f[0] === '瓶中信' ? 0.5 : 0.8 + size / 60 };
+    fish = { f, size, power: f[0] === '鮪魚' ? 1.6 : f[0] === '愛心魚' ? 1.4 : f[0] === '舊靴子' || f[0] === '瓶中信' ? 0.5 : Math.min(1.5, 0.8 + size / 60) };
     setState('fight'); tension = 0.25; prog = 0; holding = false; start.copy(bob.position);
     catchO = await catchModel(f, size); catchO.g.position.copy(bob.position); catchO.g.position.y = -0.25; OUT.add(catchO.g);
     msg('魚在拉！按住「收線」，紅色區太久線會斷，放開讓牠游一下'); meter(true, tension, [0.8, 1]); btns(); sfx('splash');
@@ -1169,18 +1187,19 @@ function actFish() {
     else if (fish.record) addMemo(f[1], `${nameOf(me().i)} 釣到最大的${f[0]}：${size} 公分（新紀錄）`);
     burst(rare ? 'heart' : 'star', headPos(me(), 2), rare ? 16 : 6, 0.5); sfx('chime');
   };
-  beginAct('fish', '🎣 釣魚', '按「拋竿」，浮標往下沉的時候馬上按「收竿」！', {
+  const lim = FISH.filter(f => f[6] && fishNow(f)).map(f => f[1] + f[0]).join('、');
+  beginAct('fish', `🎣 釣魚・${RODS[rodLv()].name}`, `按「拋竿」，浮標往下沉的時候馬上按「收竿」！${lim ? `　現在限定：${lim}` : ''}`, {
     focus: () => state === 'close' ? closeAt.clone() : state === 'show' ? headPos(me(), 0.85) : new THREE.Vector3(fx + 2, DOCK.y + 0.6, 0), near: () => state === 'close' ? 0.17 : state === 'show' ? 0.72 : 0, camSpeed: () => state === 'close' || state === 'show' ? 2.2 : 0, back: [fx - 0.5, 0], camYaw: -Math.PI / 2 - 0.55, camPitch: 0.3,
     update(dt) {
       t += dt; rod.userData.tip.getWorldPosition(v3);
       if (catchO?.mixer) catchO.mixer.update(dt);
-      if (state === 'fly') { flyT += dt / 0.7; const k = Math.min(1, flyT); bob.position.lerpVectors(v3, target, k); bob.position.y += Math.sin(k * Math.PI) * 1.8; if (k >= 1) { setState('wait'); wait = surpriseIs('fish') ? rand(0.8, 2.4) : rand(2, 6); msg('靜靜等待…'); btns(); sfx('plop'); } }
+      if (state === 'fly') { flyT += dt / 0.7; const k = Math.min(1, flyT); bob.position.lerpVectors(v3, target, k); bob.position.y += Math.sin(k * Math.PI) * 1.8; if (k >= 1) { setState('wait'); wait = (surpriseIs('fish') ? rand(0.8, 2.4) : rand(2, 6)) * fullK(); msg(fullOn() ? '吃飽飽的，魚好像也比較願意上鉤…' : '靜靜等待…'); btns(); sfx('plop'); } }
       if (state === 'wait') { bob.position.y = Math.sin(t * 2.4) * 0.03; if (t > wait) { setState('bite'); msg('上鉤了！快收竿！'); btns(); sfx('bite'); } }
-      if (state === 'bite') { bob.position.y = -0.12 + Math.sin(t * 22) * 0.06; if (t > 1.15) { msg('魚跑掉了…再試一次'); reset(); } }
+      if (state === 'bite') { bob.position.y = -0.12 + Math.sin(t * 22) * 0.06; if (t > RODS[rodLv()].win) { msg('魚跑掉了…再試一次'); reset(); } }
       if (state === 'fight' && catchO) {
         // 魚一陣一陣地拉；按住收線：靠近、但線會繃緊
         pull = Math.max(0, Math.sin(t * 2.3 * fish.power) * 0.7 + Math.sin(t * 5.1) * 0.3) * fish.power;
-        if (holding) { prog += dt * (0.22 - pull * 0.08); tension += dt * (0.32 + pull * 0.45); }
+        if (holding) { prog += dt * (0.22 - pull * 0.08); tension += dt * (0.32 + pull * 0.45) * RODS[rodLv()].ten; }
         else { prog -= dt * 0.05 * fish.power; tension -= dt * 0.55; }
         prog = clamp(prog, 0, 1); tension = clamp(tension, 0, 1.05); meter(true, Math.min(1, tension), [0.8, 1]);
         if (tension >= 1) { msg('啪！線斷了…魚游走了。再試一次！'); sfx('whoosh'); catchO.g.parent?.remove(catchO.g); catchO = null; reset(); return; }
@@ -1561,15 +1580,24 @@ function actRead() {
 // 冰箱：食材數量；「魚」= 任何一條可以吃的魚
 function pantryCount(k) { const P = st.pantry || {}; return k === '魚' ? EDIBLE.filter(n => n !== '愛心魚').reduce((t, n) => t + (P[n] || 0), 0) : P[k] || 0; }
 function canCook(r) { return Object.entries(r[3]).every(([k, n]) => pantryCount(k) >= n); }
-function useIngredients(r) { const P = st.pantry; for (const [k, n] of Object.entries(r[3])) { let left = n; if (k === '魚') { for (const f of ['小丑魚', '藍色倒吊', '黃金鯛', '小章魚', '鮪魚']) while (left > 0 && P[f] > 0) { P[f]--; left--; } } else P[k] -= n; } save(); }
-const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡' };
-function pantryText() { const P = st.pantry || {}, list = Object.entries(P).filter(([, n]) => n > 0); return list.length ? list.map(([k, n]) => `${FOOD_ICON[k] || '🍽️'}${k}×${n}`).join('　') : '空空的（釣魚帶回家、去雞舍撿雞蛋）'; }
+/* 還差哪些材料（照食譜順序） */
+const lackOf = r => Object.entries(r[3]).filter(([k, n]) => pantryCount(k) < n).map(([k, n]) => ({ k, n: n - pantryCount(k) }));
+/* 材料去哪裡拿：[地點 id, 怎麼說] */
+const FOOD_SRC = { 雞蛋: ['coop', '雞舍撿雞蛋'], 牛奶: ['pasture', '牧場擠牛奶'], 草莓: ['field', '小農田種草莓'], 番茄: ['field', '小農田種番茄'], 南瓜: ['field', '小農田種南瓜'], 檸檬: ['lemon', '檸檬樹摘檸檬'], 魚: ['fishing', '碼頭釣魚'] };
+for (const f of EDIBLE) FOOD_SRC[f] = ['fishing', `碼頭釣${f}`];
+function useIngredients(r) { const P = st.pantry; for (const [k, n] of Object.entries(r[3])) { let left = n; if (k === '魚') { for (const f of EDIBLE.filter(n => n !== '愛心魚')) while (left > 0 && P[f] > 0) { P[f]--; left--; } } else P[k] -= n; } save(); }
+const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 南瓜: '🎃', 檸檬: '🍋', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡', 夜光魷魚: '🦑', 櫻花蝦: '🦐', 飛魚: '🐟', 秋刀魚: '🐟', 寒鰤: '🐟' };
+function pantryText() { const P = st.pantry || {}, list = Object.entries(P).filter(([, n]) => n > 0); return list.length ? list.map(([k, n]) => `${FOOD_ICON[k] || '🍽️'}${k}×${n}`).join('　') : '空空的（釣魚帶回家、去雞舍撿雞蛋、小農田種菜）'; }
 function actCook() {
   const p = me(), q = you(); seat(p, 4.9, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); p.y = null; seat(q, 3.8, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); q.y = null; // 站在流理台前：一個顧爐子、一個在水槽邊洗菜
   let dish = null, prog = 0, cooking = false;
   const pickRecipe = () => {
-    openDlg('🍳 食譜', `<p class="muted">🧊 冰箱：${esc(pantryText())}</p><div class="shop">${RECIPES.map((r, i) => { const need = Object.entries(r[3]).map(([k, n]) => `<span class="nw">${FOOD_ICON[k] || ''}${esc(k)}×${n}</span>`).join(' ') || '不用食材'; return `<button type="button" data-r="${i}" ${canCook(r) ? '' : 'disabled'}>${r[1]} ${esc(r[0])}<small>${need} <span class="nw">+${r[4]} 🪙</span></small></button>`; }).join('')}</div>`);
+    openDlg('🍳 食譜', `<p class="muted">🧊 冰箱：${esc(pantryText())}</p><div class="shop">${RECIPES.map((r, i) => { const need = Object.entries(r[3]).map(([k, n]) => `<span class="nw">${FOOD_ICON[k] || ''}${esc(k)}×${n}</span>`).join(' ') || '不用食材';
+      if (canCook(r)) return `<button type="button" data-r="${i}">${r[1]} ${esc(r[0])}<small>${need} <span class="nw">+${r[4]} 🪙</span></small></button>`;
+      const lack = lackOf(r)[0], src = FOOD_SRC[lack.k]; /* 缺材料：寫清楚還差什麼、去哪裡拿，點一下直接過去 */
+      return `<button type="button" class="lack" data-go="${src[0]}">${r[1]} ${esc(r[0])}<small>${need}<br><span class="go">還差 ${FOOD_ICON[lack.k] || ''}${esc(lack.k)}×${lack.n} → 去${src[1]}</span></small></button>`; }).join('')}</div>`);
     $('#dlg-body').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { $('#dlg').close(); start(RECIPES[+b.dataset.r]); });
+    $('#dlg-body').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const sp = SP.find(x => x.id === b.dataset.go); $('#dlg').close(); if (sp) { toast(`${sp.icon} 去${sp.name}！`); teleportTo(sp); } });
   };
   beginAct('cook', '🍳 做飯', `冰箱：${pantryText()}`, {
     focus: () => new THREE.Vector3(4.5, 1, -3.6), back: [INSPOTS.kitchen.x, INSPOTS.kitchen.z + 0.9],
@@ -1588,13 +1616,19 @@ function actCook() {
     msg(`${dish[0]}做好了，放在餐桌上！到餐桌${duo() ? '一起' : ''}吃吧。`); setBtns([{ t: '去餐桌吃飯', main: true, fn: () => { endAct(); actEat(); } }, { t: '再做一道', fn: pickRecipe }]);
   }
 }
+/* 吃飽效果：做菜→吃完，接下來一小時魚比較快上鉤、菜園長得比較快；兩個人一起吃效果更好（存在共用存檔，兩支手機一樣） */
+const FULL_MS = 60 * 60 * 1000;
+const fullOn = () => (st.full?.until || 0) > Date.now();
+const fullK = () => fullOn() ? (st.full.two ? 0.5 : 0.75) : 1; /* 等魚上鉤的時間、作物剩下的生長時間乘上這個 */
+function eatFull() { const two = !you().ghost; st.full = { until: Date.now() + FULL_MS, two: two ? 1 : 0 }; save(); updateChips();
+  toast(two ? '😋 兩個人一起吃飽了！接下來 1 小時：魚上鉤快一倍、菜園長快一倍' : '😋 吃飽了！接下來 1 小時：魚比較快上鉤、菜園長得比較快', 4200); }
 function actEat() {
   if (!IN.dish.visible) return toast('先去廚房做飯吧');
   const y = (FURN.table.seat ?? 0.47) - HIP; /* 椅子座面是量出來的 */
   const T = FURN.table; actGo(() => { seat(me(), T.x - 0.45, y, T.z - 1.0, 0); seat(you(), T.x + 0.45, y, T.z + 1.0, Math.PI); }, 250); // 坐在椅子正中間，頭不會撞到桌子
   beginAct('eat', '🍽️ 吃飯', '開動了！', {
     focus: () => new THREE.Vector3(FURN.table.x, 0.9, FURN.table.z), back: [INSPOTS.dining.x, INSPOTS.dining.z],
-    btns: [{ t: '好好吃！', main: true, fn: () => { me().av.emote('eatseat', 2.2); burst('heart', headPos(me(), 1.3), 2); addLove(1, null, 'eat'); } }, duo() && { t: '餵對方一口', fn: () => { me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.3), 5); }, 500); addLove(3, '啊～', 'feed2'); } }, { t: '吃飽了', fn: () => { IN.dish.visible = false; addMemo('🍽️', '一起吃了一頓飯'); endAct(); } }],
+    btns: [{ t: '好好吃！', main: true, fn: () => { me().av.emote('eatseat', 2.2); burst('heart', headPos(me(), 1.3), 2); addLove(1, null, 'eat'); } }, duo() && { t: '餵對方一口', fn: () => { me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.3), 5); }, 500); addLove(3, '啊～', 'feed2'); } }, { t: '吃飽了', fn: () => { IN.dish.visible = false; addMemo('🍽️', '一起吃了一頓飯'); eatFull(); endAct(); } }],
   });
 }
 
@@ -1663,7 +1697,7 @@ function openBook(tab = 'memo') {
   const L = LV(), d = daysTogether();
   const body = {
     memo: () => st.diary.length ? st.diary.slice(0, 120).map(m => { const g = memoGo(m), inner = `<span class="ic">${m.icon}</span><b>${esc(m.text)}</b><small>${esc(m.d)}${m.day && st.born && m.day >= st.born ? ` · 小島第 ${m.day - st.born + 1} 天` : ''}</small>`; return g ? `<button type="button" class="memo tap" data-go="${esc(g)}">${inner}<span class="m-go">›</span></button>` : `<div class="memo">${inner}</div>`; }).join('') : '<p class="muted">還沒有回憶，去小島上走走吧。</p>',
-    col: () => `<b>✨ 稀有事件</b><div class="grid3">${RARE.map(r => `<div class="cell ${st.rares?.[r.k] ? '' : 'no'}"><span class="e">${st.rares?.[r.k] ? r.icon : '❔'}</span>${st.rares?.[r.k] ? esc(r.name) : '？？？'}<small>${st.rares?.[r.k] ? `看過 ${st.rares[r.k]} 次` : '還沒遇過'}</small></div>`).join('')}</div><p class="muted">已經找到 ${st.surFound || 0} 個每日驚喜</p><b>🎣 釣到的東西</b><div class="grid3">${FISH.map(f => `<div class="cell ${st.fish[f[0]] ? '' : 'no'}"><span class="e">${f[1]}</span>${st.fish[f[0]] ? esc(f[0]) : '？？？'}<small>${st.fish[f[0]] ? '×' + st.fish[f[0]] + (st.fishMax?.[f[0]] ? `・最大 ${st.fishMax[f[0]]} 公分` : '') : '還沒釣到'}</small></div>`).join('')}</div>
+    col: () => `<b>✨ 稀有事件</b><div class="grid3">${RARE.map(r => `<div class="cell ${st.rares?.[r.k] ? '' : 'no'}"><span class="e">${st.rares?.[r.k] ? r.icon : '❔'}</span>${st.rares?.[r.k] ? esc(r.name) : '？？？'}<small>${st.rares?.[r.k] ? `看過 ${st.rares[r.k]} 次` : '還沒遇過'}</small></div>`).join('')}</div><p class="muted">已經找到 ${st.surFound || 0} 個每日驚喜</p><b>🎣 釣到的東西</b><div class="grid3">${FISH.map(f => `<div class="cell ${st.fish[f[0]] ? '' : 'no'}"><span class="e">${f[1]}</span>${st.fish[f[0]] ? esc(f[0]) : '？？？'}<small>${st.fish[f[0]] ? '×' + st.fish[f[0]] + (st.fishMax?.[f[0]] ? `・最大 ${st.fishMax[f[0]]} 公分` : '') : '還沒釣到'}${f[6] ? `<br>${FISH_WHEN[f[6]]}才有${fishNow(f) ? '・<em>現在有</em>' : ''}` : ''}</small></div>`).join('')}</div>
       <b>🍳 一起做過的料理</b><div class="grid3">${RECIPES.map(r => `<div class="cell ${st.cooked?.[r[0]] ? '' : 'no'}"><span class="e">${r[1]}</span>${st.cooked?.[r[0]] ? esc(r[0]) : '？？？'}<small>×${st.cooked?.[r[0]] || 0}</small></div>`).join('')}</div>
       <b>💐 送過的花</b><div class="grid3">${[['鬱金香', '🌷'], ['玫瑰', '🌹'], ['滿天星', '💮'], ['向日葵', '🌻'], ['繡球花', '💠']].map(([n, e]) => `<div class="cell ${st.picked?.[n] ? '' : 'no'}"><span class="e">${e}</span>${st.picked?.[n] ? n : '？？？'}<small>×${st.picked?.[n] || 0}</small></div>`).join('')}</div>
       <b>🐚 海邊撿到的</b><div class="grid3">${SHELLS.map(s => `<div class="cell ${st.shells[s[0]] ? '' : 'no'}"><span class="e">${s[1]}</span>${esc(s[0])}<small>×${st.shells[s[0]] || 0}</small></div>`).join('')}</div>
@@ -1924,7 +1958,7 @@ function setFade(o, v, to) {
 }
 
 // ---------- 連線：其他人的角色、共用存檔、情侶互動、訪客 ----------
-const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'names', 'looks', 'anniv', 'born', 'rt', 'theme', 'pantry', 'eggs', 'fedDay', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh', 'npc'];
+const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'names', 'looks', 'anniv', 'born', 'rt', 'theme', 'pantry', 'eggs', 'fedDay', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh', 'npc', 'full', 'rod', 'plots', 'lemon'];
 const LOVE_WORD = { hand: '牽你的手', hug: '抱抱你', kiss: '親親你', pat: '摸摸你的頭' };
 function newChar(look) { const c = { i: 'g', av: new Avatar(look), x: 0, z: 0, ry: 0, y: null, moving: false, locked: false, path: null, spinT: 0, stuck: 0, tilt: 0, sc: 'out' }; OUT.add(c.av.root); hookEmote(c); return c; }
 function hookEmote(c) { const orig = c.av.emote.bind(c.av); c.av.emote = (k, d) => { orig(k, d); if (MP.on && c === me()) MP.net.send({ t: 'emo', k, d }); }; }
@@ -1991,6 +2025,7 @@ function applySave(keys, first) {
   if (keys.looks) [0, 1].forEach(i => { if (st.looks[i]) chars[i].av.setLook(st.looks[i]); });
   if ('castles' in keys) showCastles();
   if (keys.garden) st.garden.forEach((_, i) => drawPlant(i));
+  if (keys.plots || keys.lemon) { lemonSig = ''; drawField(true); }
   if (keys.eggs) drawEggs(); if (keys.decor) drawDecor(); if (keys.theme && IN) applyTheme(IN, keys.theme); if ('snowman' in keys) drawSnowman(); if (keys.notes) drawNotes(); if (keys.photos) drawPhotos(); if (keys.tree) drawTree(); if (keys.surprise) setupSurprise(); if (keys.puzzle) drawPuzzle(); updateChips?.();
   snapSent(); if (MP.role !== 'g') try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
   updateHud(); if (keys.names && !first && $('#dlg').open && $('#dlg').dataset.net) openNet();
@@ -2000,7 +2035,7 @@ function onNet(m) {
     MP.id = m.id; MP.role = m.role; MP.owner = m.owner; MP.awayChecked = false;
     CHAT.old = m.role !== 'g' && !('chat' in m); // 伺服器沒給聊天資料＝還是舊版
     if (m.chat) { CHAT.list = m.chat.list || []; CHAT.read = { 0: 0, 1: 0, ...(m.chat.read || {}) }; setTimeout(() => { chatBadge(); renderChat(); }, 0); }
-    if (m.role === 'g') { st = { ...DEF, ...m.save, music: st.music }; [0, 1].forEach(i => { if (st.looks?.[i]) chars[i].av.setLook(st.looks[i]); }); showCastles(); st.garden.forEach((_, i) => drawPlant(i)); snapSent(); updateHud(); }
+    if (m.role === 'g') { st = { ...DEF, ...m.save, music: st.music }; [0, 1].forEach(i => { if (st.looks?.[i]) chars[i].av.setLook(st.looks[i]); }); showCastles(); st.garden.forEach((_, i) => drawPlant(i)); lemonSig = ''; drawField(true); snapSent(); updateHud(); }
     else {
       applySave(m.save, true);
       // 這支手機的主人：用自己設定的名字、樣子
@@ -2319,7 +2354,10 @@ function updateChips() {
   const list = questsToday(), done = list.filter(q => q.n >= QUESTS.find(x => x[0] === q.k)[2]).length;
   const qc = $('#quest-chip'); qc.innerHTML = `${icon('quest')}今日任務 <b class="n">${done}/3</b>`; qc.classList.toggle('done', done === 3); qaBadge();
   const cc = $('#coin-chip'); if (!cc.querySelector('.n')) cc.innerHTML = `${icon('coin')}<b class="n"></b>`; rollNum(cc.querySelector('.n'), st.coins || 0);
+  let fc = $('#full-chip'); if (!fc) { fc = document.createElement('button'); fc.type = 'button'; fc.id = 'full-chip'; fc.className = 'chip full-chip'; $('#coin-chip').after(fc); fc.onclick = () => toast(fullOn() ? `😋 ${st.full.two ? '一起' : ''}吃飽了：魚${st.full.two ? '上鉤快一倍' : '比較快上鉤'}、菜園${st.full.two ? '長快一倍' : '長得比較快'}，還有 ${Math.ceil((st.full.until - Date.now()) / 60000)} 分鐘` : '', 3200); }
+  fc.hidden = !fullOn(); if (fullOn()) fc.textContent = `😋 ${Math.ceil((st.full.until - Date.now()) / 60000)} 分`;
 }
+setInterval(() => { if (started()) { updateChips(); drawField(); } }, 30000); /* 吃飽的剩餘時間、田裡作物長大，每 30 秒更新 */
 $('#quest-chip').onclick = () => openQuests();
 $('#coin-chip').onclick = () => openShop();
 function openQuests() {
@@ -3825,17 +3863,115 @@ function actPasture() {
   });
   btns();
 }
+/* ---------- 小農田：三排自己種（草莓快、番茄多、南瓜大），照真實時間長；另外一棵兩個人一起種的檸檬樹，種一次一直結果 ---------- */
+const MIN = 60 * 1000;
+const CROPS = {
+  berry: { name: '草莓', icon: '🍓', food: '草莓', ms: 30 * MIN, n: 3, model: 'strawberry-crop-6bec33', s: 1.0, step: 0.9, say: '30 分鐘就熟、收 3 顆' },
+  tomato: { name: '番茄', icon: '🍅', food: '番茄', ms: 120 * MIN, n: 6, model: 'staked-tomato-crop-588b3d', s: 0.75, step: 1.1, say: '2 小時熟、收 6 顆' },
+  pumpkin: { name: '南瓜', icon: '🎃', food: '南瓜', ms: 360 * MIN, n: 2, model: 'pumpkin-crop-7de137', s: 0.9, step: 1.2, coins: 30, say: '6 小時熟、收 2 顆大南瓜，還送 🪙30' },
+};
+const LEMON = { first: 360 * MIN, again: 240 * MIN, n: 3 };
+const LEMON_AT = () => ({ x: FARM.field.x0 + 1.3, z: FARM.field.z0 - 2.4 }); /* 田的北邊空地（樹冠不會蓋到田、離北邊的鞦韆和路口的指示牌都遠） */
+const rowZ = i => FARM.field.z0 + 0.6 + i * 1.1;
+/* 第一次打開：原本田裡就有的草莓、番茄先算成熟的，老玩家不會少東西 */
+function plotsOf() { if (!Array.isArray(st.plots)) st.plots = [{ k: 'berry', t0: 0, dur: 1, w: [] }, { k: 'tomato', t0: 0, dur: 1, w: [] }, null]; return st.plots; }
+const plotLeft = p => p ? Math.max(0, p.t0 + p.dur - Date.now()) : 0;
+const plotStage = p => !p ? -1 : plotLeft(p) <= 0 ? 3 : (Date.now() - p.t0) / p.dur < 0.2 ? 0 : (Date.now() - p.t0) / p.dur < 0.6 ? 1 : 2;
+const lemonLeft = () => { const L = st.lemon; if (!L) return Infinity; return Math.max(0, (L.last ? L.last + LEMON.again * (L.k || 1) : L.t0 + LEMON.first * (L.k || 1)) - Date.now()); };
+const fmtLeft = ms => { const m = Math.max(1, Math.ceil(ms / MIN)); return m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}` : `${m} 分鐘`; };
+/* 田裡畫出來的樣子：沒種是土；種子是小土堆；發芽小小的；長大一半；成熟是完整的作物、上面閃一下 */
+const fieldObjs = [null, null, null]; let fieldSig = '', lemonObj = null, lemonSig = '', lemonCirc = null;
+async function drawField(force) {
+  if (!OUT) return; const P = plotsOf(), sig = P.map(p => p ? p.k + plotStage(p) : '-').join() + (st.lemon ? 'L' + (lemonLeft() <= 0) : '');
+  if (!force && sig === fieldSig) return; fieldSig = sig; const fd = FARM.field;
+  for (let i = 0; i < 3; i++) {
+    if (fieldObjs[i]) OUT.remove(fieldObjs[i]); fieldObjs[i] = null; const p = P[i]; if (!p) continue;
+    const C = CROPS[p.k], stg = plotStage(p), g = new THREE.Group(); OUT.add(g); fieldObjs[i] = g;
+    const xs = []; for (let x = fd.x0 + 0.55; x < fd.x1 - 0.2; x += C.step) xs.push(x);
+    if (stg === 0) { const m = toon('#6a4a30'); xs.forEach(x => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 5), m); d.scale.y = 0.35; d.position.set(x, LAND_Y + 0.01, rowZ(i)); g.add(d); const sp = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 5), toon('#7ac85a')); sp.position.set(x, LAND_Y + 0.07, rowZ(i)); g.add(sp); }); continue; }
+    const m = await load(C.model); if (!m || fieldObjs[i] !== g) continue;
+    xs.forEach((x, k) => { const o = cloneModel(m); o.position.set(x, LAND_Y, rowZ(i)); o.rotation.y = (k * 2.39) % 6.28; o.scale.setScalar(C.s * (stg === 1 ? 0.55 : stg === 2 ? 0.8 : 1)); g.add(o); });
+  }
+  await drawLemon();
+}
+/* 檸檬樹：橄欖樹的樣子，結果的時候掛滿黃色檸檬；旁邊一塊木牌「我們一起種的」 */
+async function drawLemon() {
+  const ripe = st.lemon && lemonLeft() <= 0, sig = st.lemon ? 'p' + ripe + (st.lemon.names || '') : '';
+  if (sig === lemonSig) return; lemonSig = sig; if (lemonObj) OUT.remove(lemonObj); lemonObj = null; if (!st.lemon) return;
+  const A = LEMON_AT(), g = new THREE.Group(); g.position.set(A.x, LAND_Y, A.z); OUT.add(g); lemonObj = g;
+  if (!lemonCirc) { lemonCirc = [[A.x, A.z, 0.35], [A.x + 0.95, A.z + 0.7, 0.12]]; CIRCLES.push(...lemonCirc); delete grids.out; } /* 樹幹、木牌擋人 */
+  const m = await load('olive-tree-3cb4a4'); if (lemonObj !== g) return;
+  const young = Date.now() - st.lemon.t0 < LEMON.first * (st.lemon.k || 1) && !st.lemon.last; /* 第一次結果前是小樹 */
+  let bb = null; if (m) { const o = cloneModel(m); o.scale.setScalar(young ? 0.4 : 0.6); g.add(o); g.updateMatrixWorld(true); bb = new THREE.Box3().setFromObject(o); }
+  /* 檸檬掛在樹冠外圍（從模型量出樹冠的大小，不會埋在葉子裡或飄在空中） */
+  if (ripe && bb) { const lm = toon('#ffe03a', { emissive: '#5a4800' }), c = bb.getCenter(new THREE.Vector3()).sub(g.position), sz = bb.getSize(new THREE.Vector3()), r = (() => { let a = 7; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+    for (let k = 0; k < 18; k++) { const a = r() * 6.28, h = 0.15 + r() * 0.5, l = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), lm); l.scale.set(1, 0.8, 0.8); const ring = Math.sqrt(1 - h * h) * 0.92; l.position.set(c.x + Math.cos(a) * sz.x / 2 * ring, c.y + (h - 0.2) * sz.y / 2, c.z + Math.sin(a) * sz.z / 2 * ring); g.add(l); } }
+  /* 木牌：插在樹的東南邊，面向走過來的人 */
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), toon('#7a5434')); post.position.set(0.95, 0.25, 0.7); g.add(post);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#c89a68'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#7a5434'; x.lineWidth = 8; x.strokeRect(4, 4, 248, 120);
+  x.fillStyle = '#4a2e18'; x.textAlign = 'center'; x.font = 'bold 30px sans-serif'; x.fillText('🍋 我們一起種的', 128, 52); x.font = '24px sans-serif'; x.fillText(st.lemon.names || '', 128, 96);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshBasicMaterial({ map: tex })); board.position.set(0.95 + 0.012, 0.55, 0.7 + 0.012); board.rotation.y = Math.PI / 4; g.add(board);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.27, 0.02), toon('#7a5434')); back.position.set(0.95, 0.55, 0.7); back.rotation.y = Math.PI / 4; g.add(back);
+}
 function actField() {
   const fd = FARM.field, x = fd.x1 + 0.5, z = (fd.z0 + fd.z1) / 2; let got = 0;
   actGo(() => { seat(me(), x, null, z - 0.5, -Math.PI / 2, 'crouch'); seat(you(), x, null, z + 0.6, -Math.PI / 2, 'crouch'); });
-  const pickIt = (k, max, icon) => { const F = farmDay(), key = k === '草莓' ? 'berry' : 'tomato'; if (F[key] >= max) return msg(`今天的${k}都摘完了，明天會再長出來。`); const n = k === '草莓' ? 2 : 1; F[key] += n; addFood(k, n); got += n; me().av.emote('harvest', 1.6); sfx('pop');
-    burst('heart', headPos(me(), 0.9), 2, 0.3); msg(`${icon} 摘了 ${n} ${k === '草莓' ? '顆草莓' : '顆番茄'}，放進冰箱（今天還能摘 ${Math.max(0, max - F[key])}）。`); if (got === n) addLove(1, null, 'harvest'); };
-  beginAct('field', '🍓 小農田', '草莓紅了、番茄也熟了，蹲下來摘一點吧。', {
+  const P = plotsOf();
+  const ripeIdx = () => [0, 1, 2].filter(i => plotStage(P[i]) === 3);
+  const status = () => P.map((p, i) => !p ? `第 ${i + 1} 排空著` : plotStage(p) === 3 ? `${CROPS[p.k].icon}熟了` : `${CROPS[p.k].icon}還要 ${fmtLeft(plotLeft(p))}`).join('　');
+  const harvest = () => {
+    const L = ripeIdx(); if (!L.length) return;
+    const parts = []; let coins = 0;
+    L.forEach(i => { const C = CROPS[P[i].k]; addFood(C.food, C.n); got += C.n; coins += C.coins || 0; parts.push(`${C.icon}${C.name}×${C.n}`); P[i] = null; });
+    if (coins) addCoins(coins); save(); drawField(true); me().av.emote('harvest', 1.6); sfx('pop'); burst('heart', headPos(me(), 0.9), 4, 0.3);
+    addLove(duo() ? 2 : 1, null, 'harvest'); quest('harvest');
+    msg(`🧺 收成了 ${parts.join('、')}，放進冰箱了！空出來的地可以再種。`); btns();
+  };
+  const water = () => {
+    let n = 0; const fk = fullOn() ? 0.5 : 0.25; /* 吃飽了澆水更有用 */
+    P.forEach(p => { if (!p || plotStage(p) === 3 || p.w.includes(myIdx())) return; const left = plotLeft(p); p.dur -= left * fk; p.w.push(myIdx()); n++; });
+    me().av.emote('water', 2); me().av.setItem(canItem()); setTimeout(() => me().av.setItem(null), 2000); sfx('water'); burst('drop', new THREE.Vector3(x - 1.5, LAND_Y + 0.8, z), 8, 0.6);
+    if (!n) { msg(P.some(p => p && plotStage(p) < 3) ? `你已經澆過了，${duo() ? `換 ${partnerName()} 澆一次會再快一點` : '另一半來澆一次會再快一點'}。` : '田裡沒有在長的東西，先種點什麼吧。'); return; }
+    save(); drawField(); quest('water'); msg(`💧 澆好水了，剩下的時間少了 ${Math.round(fk * 100)}%！　${status()}`); btns();
+  };
+  const plantDlg = () => {
+    const empty = [0, 1, 2].filter(i => !P[i]);
+    openDlg('🌱 要種什麼？', `<p class="muted">照真實的時間長，關掉 App 也會繼續長。${fullOn() ? '<br>😋 現在吃飽了：種下去長得快一倍！' : '<br>先吃飽飯再來種，會長得快一倍。'}<br>空著的地：${empty.length} 排</p><div class="opts">${Object.entries(CROPS).map(([k, C]) => `<button type="button" data-c="${k}">${C.icon} ${C.name}<small>${C.say}</small></button>`).join('')}</div>`);
+    $('#dlg-body').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const i = [0, 1, 2].find(j => !P[j]); if (i == null) return; const C = CROPS[b.dataset.c]; P[i] = { k: b.dataset.c, t0: Date.now(), dur: Math.round(C.ms * fullK()), w: [], by: myIdx() }; save(); drawField(true); $('#dlg').close();
+      me().av.emote('plant', 2.2); sfx('sand'); msg(`🌱 第 ${i + 1} 排種下了${C.name}，${fmtLeft(P[i].dur)}後就可以收。澆水會長得更快！`); btns(); });
+  };
+  const btns = () => {
+    const r = ripeIdx().length, empty = P.some(p => !p);
+    setBtns([r ? { t: `🧺 收成（${r} 排熟了）`, main: true, fn: harvest } : empty ? { t: '🌱 種東西', main: true, fn: plantDlg } : { t: '💧 澆水', main: true, fn: water },
+      ...(r && empty ? [{ t: '🌱 種東西', fn: plantDlg }] : []), ...(r || empty ? [{ t: '💧 澆水', fn: water }] : [])]);
+  };
+  beginAct('field', '🍓 小農田', status(), {
     focus: () => new THREE.Vector3(x - 1.5, LAND_Y + 0.5, z), camYaw: Math.PI / 2 + 0.5, camPitch: 0.35, near: () => 0.8, back: [x + 1, z],
-    btns: [{ t: '🍓 摘草莓', main: true, fn: () => pickIt('草莓', 6, '🍓') }, { t: '🍅 摘番茄', fn: () => pickIt('番茄', 3, '🍅') },
-      { t: '💧 澆水', fn: () => { me().av.emote('water', 2); sfx('water'); burst('star', new THREE.Vector3(x - 1.2, LAND_Y + 0.6, z), 8, 0.5); msg(pick(['葉子上的水珠亮晶晶。', '稻草人好像在笑。', '南瓜又變大了一點。'])); } }],
-    end() { if (got) addMemo('🍓', `在小農田摘了 ${got} 個${duo() ? '，兩個人邊摘邊偷吃' : ''}`); },
+    btns: [], update(dt) { if ((act.ft = (act.ft || 0) + dt) > 5) { act.ft = 0; drawField(); btns(); } },
+    end() { if (got) addMemo('🍓', `在小農田收成了 ${got} 個${duo() ? '，兩個人邊摘邊偷吃' : ''}`); },
   });
+  btns();
+}
+/* 檸檬樹：還沒種 → 兩個人一起種（立牌寫上名字）；種了 → 結果了就摘、還沒就看看還要多久 */
+function actLemon() {
+  const A = LEMON_AT(); let got = 0;
+  actGo(() => { seat(me(), A.x - 1.0, null, A.z + 0.55, Math.atan2(1.0, -0.55), 'stand'); seat(you(), A.x - 0.35, null, A.z + 1.15, Math.atan2(0.35, -1.15), 'stand'); });
+  const say = () => !st.lemon ? '這裡空空的，兩個人一起種一棵檸檬樹吧？種一次就會一直結果。' : lemonLeft() <= 0 ? '樹上掛滿了檸檬！' : `下一次結果還要 ${fmtLeft(lemonLeft())}${duo() ? '' : '（另一半也可以來摘）'}`;
+  const plant = () => { if (st.lemon) return; st.lemon = { t0: Date.now(), k: fullK(), names: `${nameOf(0)} ♥ ${nameOf(1)}`, by: myIdx() }; save(); drawLemon();
+    me().av.emote('plant', 2.2); if (!you().ghost) you().av.emote('clap', 1.6); sfx('sand'); burst('heart', new THREE.Vector3(A.x, LAND_Y + 0.8, A.z), 12, 0.6);
+    addMemo('🍋', `${duo() ? '兩個人一起' : nameOf(myIdx()) + ' '}種下了一棵檸檬樹`); addLove(duo() ? 6 : 3, '🍋 種下了我們的檸檬樹'); msg(`🍋 種好了！小樹 ${fmtLeft(lemonLeft())}後第一次結果，之後每 4 小時再結一次。`); btns(); };
+  const pickL = () => { if (!st.lemon || lemonLeft() > 0) return; st.lemon = { ...st.lemon, last: Date.now(), k: fullK() }; addFood('檸檬', LEMON.n); got += LEMON.n; save(); lemonSig = ''; drawLemon();
+    me().av.emote('harvest', 1.6); sfx('pop'); burst('star', new THREE.Vector3(A.x, LAND_Y + 1.6, A.z), 8, 0.5); addLove(1, null, 'harvest');
+    msg(`🍋 摘了 ${LEMON.n} 顆檸檬，放進冰箱了！可以做檸檬烤魚、檸檬塔。下一次 ${fmtLeft(lemonLeft())}後。`); btns(); };
+  const btns = () => setBtns([!st.lemon ? { t: '🌱 一起種檸檬樹', main: true, fn: plant } : { t: lemonLeft() <= 0 ? '🍋 摘檸檬' : `還要 ${fmtLeft(lemonLeft())}`, main: true, dis: lemonLeft() > 0, fn: pickL },
+    { t: '🤍 抱抱樹', fn: () => { me().av.emote('shy', 1.6); burst('heart', headPos(me(), 1), 4, 0.3); msg(pick(['樹葉沙沙地響，好像在說謝謝。', '聞到淡淡的檸檬香。', '希望你也跟這棵樹一樣，慢慢長大。'])); } }]);
+  beginAct('lemon', '🍋 我們的檸檬樹', say(), {
+    focus: () => new THREE.Vector3(A.x - 0.2, LAND_Y + 1.0, A.z + 0.4), camYaw: Math.PI / 4 - 0.1, camPitch: 0.2, near: () => 0.95, back: [A.x + 1.9, A.z + 1.3], /* 從側面看：人、樹、木牌都在畫面裡，人不會擋住樹 */
+    btns: [], update(dt) { if ((act.ft = (act.ft || 0) + dt) > 5) { act.ft = 0; drawLemon(); btns(); } },
+    end() { if (got) addMemo('🍋', `摘了 ${got} 顆我們種的檸檬`); },
+  });
+  btns();
 }
 function useWell() { const p = me(); p.ry = Math.atan2(FARM.well.x - p.x, FARM.well.z - p.z); p.av.emote('interact', 1.6); setTimeout(() => sfx('water'), 600); setTimeout(() => burst('star', new THREE.Vector3(FARM.well.x, LAND_Y + 1, FARM.well.z), 6, 0.3), 700);
   toast(pick(['🪣 打了一桶清涼的井水', '🪣 往井裡看，看到兩個人的倒影', '🪣 對著井說了一句悄悄話，聲音繞了一圈回來'])); if (st.wellDay !== st.day) { st.wellDay = st.day; addLove(1); } }
@@ -4535,12 +4671,12 @@ if (window.visualViewport) {
   try { W = await buildIsland(OUT); } catch (e) { console.error(e); msgEl.textContent = '載入失敗，請重新整理'; clearInterval(tick); return; }
   clearInterval(tick); msgEl.textContent = st.started ? '歡迎回來 ♥' : '準備好了！';
   btn.disabled = false;
-  spawnShells(); showCastles(); st.garden.forEach((_, i) => drawPlant(i)); WX = createWeatherFX(OUT); drawEggs();
+  spawnShells(); showCastles(); st.garden.forEach((_, i) => drawPlant(i)); drawField(true); WX = createWeatherFX(OUT); drawEggs();
   updateCam(0, true);
   buildInterior(st.theme || 'muji').then(I => { IN = I; drawDecor(); drawNotes(); drawPhotos(); drawPuzzle(); });
   CIRCLES.push([TREE.x, TREE.z, 0.45]); drawTree(); setupSurprise(); drawPlaces(); initNPCs(OUT, W); if (W.fair?.tableTop?.[0] != null) CW = cafeWaiter(OUT, FAIR.tables[0], W.fair.tableTop[0]); /* 海邊咖啡館的店員 */ initDinnerWaiter();
   if (visitParam.length) setupVisit();
   else if (pairParam) setupPairSplash();
   window.__booted = true;
-  window.__nest = { waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
+  window.__nest = { food: { eatFull, fullOn, fullK, rodLv, fishNow, pickFish }, waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
 })();

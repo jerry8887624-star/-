@@ -458,7 +458,8 @@ function buildFarm(S, W) {
   const soil = []; for (let x = fd.x0; x < fd.x1; x += 1) for (let z = fd.z0; z < fd.z1; z += 1) soil.push([x + 0.5, z + 0.5, 0, 1]);
   jobs.push(scatter(S, 'tilled-soil-tile-d9152e', soil, { y: LAND_Y + 0.005 }));
   const row = (key, z, s, step = 1) => { const L = []; for (let x = fd.x0 + 0.55; x < fd.x1 - 0.2; x += step) L.push([x, z, Math.random() * 6.28, s]); return scatter(S, key, L); };
-  jobs.push(row('strawberry-crop-6bec33', fd.z0 + 0.6, 1.0, 0.9), row('staked-tomato-crop-588b3d', fd.z0 + 1.7, 0.75, 1.1), row('pumpkin-crop-7de137', fd.z0 + 2.8, 0.9, 1.2), row('wheat-crop-7e08e6', fd.z0 + 3.9, 1.05, 0.55));
+  /* 前三排是你們自己種的田（main.js 的 drawField 依存檔畫出來），最後一排麥子是裝飾 */
+  jobs.push(row('wheat-crop-7e08e6', fd.z0 + 3.9, 1.05, 0.55));
   CIRCLES.push([(fd.x0 + fd.x1) / 2 - 1.4, (fd.z0 + fd.z1) / 2, 1.5], [(fd.x0 + fd.x1) / 2 + 1.4, (fd.z0 + fd.z1) / 2, 1.5]); /* 人走田埂，不踩進田裡 */
   jobs.push(one(S, 'scarecrow-334079', (fd.x0 + fd.x1) / 2, fd.z0 + 2.2, 0.3, 0.75), one(S, 'wheelbarrow-0f8406', fd.x1 + 0.7, fd.z0 + 0.6, -0.8, 0.8, { col: 0.35 }), one(S, 'basket-of-produce-7420cf', fd.x1 + 0.6, fd.z1 + 0.3, 0, 0.8, { col: 0.2 }));
   jobs.push(one(S, 'stone-well-b2dfcd', F.well.x, F.well.z, 0.4, 0.85, { col: 0.45 }), one(S, 'roadside-farm-stand-e218ca', F.stand.x, F.stand.z, F.stand.ry, 0.62, { col: 0.6 }));
