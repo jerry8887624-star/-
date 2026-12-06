@@ -37,7 +37,7 @@ export const M = {
   bedside: 'bedside-table-740c6b', tv: 'flat-screen-television-97b1f3', media: 'low-media-unit-645e61', diningTable: 'dining-table-7af83a', diningChair: 'dining-chair-530532',
   island: 'kitchen-island-47f4c8', fridge: 'fridge-freezer-fb9b5a', hob: 'hob-01fe88', worktop: 'worktop-run-643552', plant: 'floor-houseplant-8fad17', bookcase: 'alcove-bookcase-83894d',
   art: 'framed-wall-art-d2c8a2', cushion: 'cushion-121479', blanket: 'throw-blanket-f1ab26', wardrobe: 'wardrobe-f3b2f2', curtain: 'curtain-panel-ee2ed9', pendant: 'ceiling-pendant-d21307',
-  dog: 'dog-base', cat: 'cat-base', crab: 'hermit-crab-base', gull: 'herring-gull-base', rabbit: 'rabbit-base', deer: 'forest-deer-fe648d', fox: 'red-fox-5c3bc0', fish: 'reef-fish-base', duck: 'duck-base',
+  dog: 'dog-base', cat: 'cat-base', crab: 'hermit-crab-base', gull: 'herring-gull-base', rabbit: 'rabbit-base', deer: 'forest-deer-fe648d', fox: 'red-fox-5c3bc0', fish: 'reef-fish-base', turtle: 'sea-turtle-base', duck: 'duck-base',
 };
 
 let _grad;

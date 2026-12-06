@@ -75,12 +75,12 @@ function makeWater() {
   const geo = new THREE.PlaneGeometry(600, 600, 120, 120); geo.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uShallow: { value: new THREE.Color('#5fd8cf') }, uDeep: { value: new THREE.Color('#2f86c8') }, uFoam: { value: new THREE.Color('#ffffff') }, uDark: { value: 0 }, uSky: { value: new THREE.Color('#bfe6ff') } },
+    uniforms: { uTime: { value: 0 }, uShallow: { value: new THREE.Color('#5fd8cf') }, uDeep: { value: new THREE.Color('#2f86c8') }, uFoam: { value: new THREE.Color('#ffffff') }, uDark: { value: 0 }, uSky: { value: new THREE.Color('#bfe6ff') }, uReef: { value: new THREE.Vector3(REEF.x, REEF.z, REEF.r) } },
     vertexShader: `uniform float uTime; varying vec3 vP;
       void main(){ vec3 p = position; float r = length(p.xz);
         p.y += (sin(p.x*0.35+uTime*1.2)*0.06 + sin(p.z*0.42+uTime*0.9)*0.05) * smoothstep(29.0, 58.0, r);
         vec4 w = modelMatrix * vec4(p,1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uShallow, uDeep, uFoam, uSky; uniform float uDark; varying vec3 vP;
+    fragmentShader: `uniform float uTime; uniform vec3 uShallow, uDeep, uFoam, uSky, uReef; uniform float uDark; varying vec3 vP;
       void main(){ float a = atan(vP.z, vP.x); float R = 1.45 * (33.0 + 2.5*sin(3.0*a) + 1.5*sin(5.0*a+1.0)); /* 跟 terrain.js 的 K 一樣 */
         float r = length(vP.xz); float d = r - (R - 4.6);
         vec3 c = mix(uShallow, uDeep, smoothstep(-2.0, 22.0, d));
@@ -92,6 +92,8 @@ function makeWater() {
         c = mix(c, uSky, smoothstep(80.0, 260.0, r) * 0.55);
         c *= mix(1.0, 0.32, uDark);
         float alpha = mix(0.55, 0.95, smoothstep(-3.0, 6.0, d));
+        float clr = 1.0 - smoothstep(uReef.z * 0.7, uReef.z * 1.45, length(vP.xz - uReef.xy)); /* 珊瑚礁上面的水特別清澈，從水面看得到珊瑚 */
+        alpha = mix(alpha, 0.46, clr); c = mix(c, uShallow, clr * 0.3);
         gl_FragColor = vec4(c, alpha); }`,
   });
   const m = new THREE.Mesh(geo, mat); m.position.y = 0; m.renderOrder = 1; return m;
@@ -399,6 +401,18 @@ function buildBeach(S, W) {
 const CD = dIn(5.6, -23.7); /* 教堂整塊往外搬 */
 const BAR_RY = -Math.PI / 2;
 export const CHAPEL = mv({ x: 2.6, z: -23.8, ry: Math.PI / 2, s: 0.7, terrace: { x0: 0.2, x1: 11, z0: -27.2, z1: -20.2 }, bell: { x: 7.6, z: -20.0 }, table: { x: 8.7, z: -25.4 }, bar: { x: 9.95, z: -21.9 } }, CD);
+/* ---------- 珊瑚礁（浮潛）：教堂東北邊的沙灘外，水深大約 0.75 公尺；岸邊的入水點在沙灘上走得到 ---------- */
+export const REEF = (() => { const a = -55 * Math.PI / 180, R = shoreR(Math.cos(a), Math.sin(a)), r = R + 0.3; let e = R - 10; while (groundH(Math.cos(a) * e, Math.sin(a) * e) > -0.05 && e < R) e += 0.05;
+  return { a, x: Math.cos(a) * r, z: Math.sin(a) * r, r: 3.0, entry: { x: Math.cos(a) * e, z: Math.sin(a) * e } }; })(); /* entry：水深 5 公分的水邊（浪打得到、還踩得到沙） */
+const REEF_CORALS = [['table-coral-193fa6', 0.28], ['staghorn-coral-422d23', 0.34], ['open-brain-coral-50344c', 0.24], ['pillar-coral-b6deba', 0.36], ['toadstool-coral-d9db0b', 0.3], ['finger-leather-coral-a1ce23', 0.34], ['torch-coral-ba58c2', 0.32], ['small-reef-rock-99062d', 0.3]];
+function buildReef(S, W) {
+  const R = REEF, jobs = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; /* 固定亂數：兩支手機長得一模一樣 */
+  for (let i = 0; i < 22; i++) { const [key, h] = REEF_CORALS[i % REEF_CORALS.length], ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R.r * 0.95, x = R.x + Math.cos(ang) * d, z = R.z + Math.sin(ang) * d, ry = rnd() * 6.28, hh = Math.min(h * (0.75 + rnd() * 0.5), -groundH(x, z) - 0.32); if (hh < 0.1) continue; /* 珊瑚頂端至少離水面 32 公分：趴在水面游過去不會碰到 */
+    jobs.push(one(S, key, x, z, ry, 1).then(o => { if (!o) return; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), sz = b.max.y - b.min.y; if (sz > 0.001) o.scale.multiplyScalar(hh / sz); o.position.y = groundH(x, z) - 0.03; })); } /* 珊瑚長在海底，最高的也離水面 20 公分以上，游過去不會撞到 */
+  for (let i = 0; i < 7; i++) { const ang = i / 7 * Math.PI * 2, d = 0.8 + (i % 3) * 0.7; jobs.push(animal(S, 'fish', R.x + Math.cos(ang) * d, R.z + Math.sin(ang) * d, { s: 0.45 + (i % 3) * 0.08, roam: 2.2, speed: 0.5, swim: true, y: -0.45 - (i % 2) * 0.08 })); }
+  jobs.push(animal(S, 'turtle', R.x + 1.2, R.z - 0.6, { s: 0.4, roam: 2.6, speed: 0.25, swim: true, y: -0.6 }).then(a => { W.turtle = a; }));
+  return Promise.all(jobs);
+}
 function buildChapel(S, W) {
   const C = CHAPEL, T = C.terrace, jobs = [], y = LAND_Y - 0.02, white = toon('#f6f2ea'), whiteD = toon('#e6dfd2'), blue = toon('#3f74b8');
   /* 白色石板平台：一塊塊方磚（只比地面高 1 公分：人走上去、桌椅放上去都剛好踩在磚上，不會陷進去） */
@@ -587,7 +601,7 @@ export async function buildIsland(S) {
   W.yoga = buildYoga(S); window.__yoga = W.yoga;
   CIRCLES.push([DOGHOUSE.x, DOGHOUSE.z, 0.62]); /* 人不會穿過狗屋（狗狗自己可以走進去） */
   const dogHouseJob = one(S, 'backyard-doghouse-50a492', DOGHOUSE.x, DOGHOUSE.z, DOGHOUSE.ry, 1).then(o => { W.doghouse = o; });
-  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W), fairJob = buildFair(S, W); buildCritters(S, W);
+  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), reefJob = buildReef(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W), fairJob = buildFair(S, W); buildCritters(S, W);
   W.water = makeWater(); S.add(W.water); W.surf = makeSurf(); S.add(W.surf);
   W.sky = makeSky(); S.add(W.sky.g); const starJob = buildStarDome(W);
   W.hemi = new THREE.HemisphereLight('#dff2ff', '#a89a70', 1); S.add(W.hemi);
@@ -668,7 +682,7 @@ export async function buildIsland(S) {
     ...[[DOCK.x1 - 0.6, 1.0], [30 + DDX, -0.8], shr(-14, 24)].map(([x, z]) => animal(S, 'gull', x, z, { s: 1.2, roam: 1.5, speed: 0.3 })),
     ...[[40 + DDX, 4], [38 + DDX, -4], [44 + DDX, 2], [42 + DDX, -6]].map(([x, z]) => animal(S, 'fish', x, z, { s: 0.7, roam: 4, speed: 0.8, swim: true, y: -0.5 })),
   ];
-  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, farmJob, ranchJob, villageJob, fairJob, dogHouseJob, starJob]);
+  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, reefJob, farmJob, ranchJob, villageJob, fairJob, dogHouseJob, starJob]);
   solidify(S); /* 照模型真正的形狀補碰撞（攤車、馬廄、吊床、長椅…），人和狗都不會穿過去 */
   await buildPaths(S, W); /* 房子、樹都放好了，才算小路 */
   // 狗一開始待在家附近，main.js 會設定 follow

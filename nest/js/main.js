@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
-import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
+import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
@@ -644,7 +644,7 @@ function endAct() {
   chars.forEach(c => { c.bouncing = false; });
   if (walkBack && Math.hypot(walkBack[0] - me().x, walkBack[1] - me().z) > 0.5) { const pts = findPath(me().x, me().z, walkBack[0], walkBack[1]); if (pts) { me().path = { x: walkBack[0], z: walkBack[1], pts, i: 0 }; me().stuck = 0; } }
 }
-$('#ap-close').onclick = () => { sfx('click'); if (act?.noExit?.()) { msg('還在轉喔，到站才能下來～'); return; } endAct(); };
+$('#ap-close').onclick = () => { sfx('click'); const ne = act?.noExit?.(); if (ne) { msg(typeof ne === 'string' ? ne : '還在轉喔，到站才能下來～'); return; } endAct(); };
 // 兩個人坐成一排：中心、朝向、間距
 function sitPair(x, y, z, ry, gap = 0.5, pose = 'sit') {
   const rx = -Math.cos(ry), rz = Math.sin(ry);
@@ -661,6 +661,7 @@ const SP = [
   { id: 'campfire', sc: 'out', x: SPOTS.campfire.x - 1.8, z: SPOTS.campfire.z, r: 2.6, icon: '🔥', name: '營火', run: actCampfire },
   { id: 'picnic', sc: 'out', x: SPOTS.picnic.x, z: SPOTS.picnic.z + 1.6, icon: '🧺', name: '野餐', run: actPicnic },
   { id: 'sunbathe', sc: 'out', x: SPOTS.sunbathe.x, z: SPOTS.sunbathe.z - 1.6, icon: '🏖️', name: '曬太陽', run: actSunbathe },
+  { id: 'snorkel', sc: 'out', x: REEF.entry.x - Math.cos(REEF.a) * 1.4, z: REEF.entry.z - Math.sin(REEF.a) * 1.4, r: 2, icon: '🤿', name: '浮潛（珊瑚礁）', run: () => actSnorkel() }, /* 標籤在沙灘上（走得到），從水邊下水 */
   { id: 'wade', sc: 'out', x: WADE.x - Math.cos(WADE.a) * 1.2, z: WADE.z - Math.sin(WADE.a) * 1.2, r: 2, icon: '🌊', name: '踩浪花', run: actWade },
   { id: 'sandcastle', sc: 'out', ...SPOTS.sandcastle, icon: '🏰', name: '堆沙堡', run: actSand },
   { id: 'beach', sc: 'out', ...SPOTS.beach, icon: '🪁', name: '放風箏', run: actBeach, dyn: () => isNight() ? ['🎆', '放煙火'] : ['🪁', '放風箏'] },
@@ -3911,6 +3912,43 @@ function actDinner() {
       { t: '看海', fn: () => msg(pick(['海面上有一條金色的路。', '遠遠的燈塔亮了。', '風裡有九重葛的味道。'])) }].filter(Boolean),
     end() { const ms = mySlot(); DW?.cancel(ms); if (two && !you().remote) DW?.cancel(1 - ms); if (MP.on) MP.net.send({ t: 'fx', k: 'dinex', a: ms }); /* 離開：盤子收走、還沒上的取消（另一邊也一樣） */
       if (ate || n) addMemo('🕯️', night ? '在藍頂小教堂旁吃了燭光晚餐' : '在藍頂小教堂旁吃了一頓地中海午餐'); },
+  });
+}
+
+/* 浮潛：沙灘水邊戴上面鏡 → 走進水裡到腰 → 趴下來游到珊瑚礁 → 繞著珊瑚礁慢慢游（照「現在幾點」算，兩個人並排）→ 游回來、站起來走上岸 */
+const SNK_Y = 0.06, SNK_SP = 0.75, SNK_W = 0.24; /* 趴在水面時腳底的高度、游的速度（公尺/秒）、繞圈的角速度 */
+function reefPt(slot, ahead = 0) { const a = (nowS() + ahead) * SNK_W, r = 1.55 + slot * 0.7; return { x: REEF.x + Math.cos(a) * r, z: REEF.z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a), Math.cos(a)) }; }
+const SNK_SEE = ['一群黃色的小魚從珊瑚中間鑽過去', '桌珊瑚好大一片，像一張圓桌', '腦珊瑚上面一圈一圈的紋路好神奇', '一條小魚躲進鹿角珊瑚裡，只露出尾巴', '陽光照進水裡，海底一閃一閃的', '小魚游過來看了一下面鏡，又游走了', '紫色的火炬珊瑚在水裡輕輕擺動'];
+function actSnorkel() {
+  const out = { x: Math.cos(REEF.a), z: Math.sin(REEF.a) }, side = { x: -out.z, z: out.x }, face = Math.atan2(out.x, out.z), E = REEF.entry;
+  let wd = 0; while (groundH(E.x + out.x * wd, E.z + out.z * wd) > -0.3 && wd < 4) wd += 0.05; /* 走到水深 30 公分（大約到腰）再趴下來游 */
+  const two = duo(), mySlot = two ? pairSlot(0) : 0, cs = () => localChars().filter(c => !c.ghost), slotOf = c => c === me() ? mySlot : 1 - mySlot;
+  const at = (c, d) => { const k = slotOf(c) ? 0.45 : -0.45; return { x: E.x + out.x * d + side.x * k, z: E.z + out.z * d + side.z * k }; };
+  let phase = 'walk', pt = 0, seen = 0, loved = false;
+  actGo(() => cs().forEach(c => { const q = at(c, -0.5); seat(c, q.x, null, q.z, face, 'stand'); })); /* 先站在乾的沙灘上、水邊前面一點 */
+  const go = (c, tx, tz, dt, sp, wantRy) => { const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz); if (d > 0.02) { const k = Math.min(d, sp * dt) / d; c.x += dx * k; c.z += dz * k; turnTo2(c, wantRy ?? Math.atan2(dx, dz), dt); } else if (wantRy != null) turnTo2(c, wantRy, dt); return d; };
+  const inWater = () => phase === 'wade' || phase === 'swim' || phase === 'loop' || phase === 'back' || phase === 'up';
+  const btns = () => setBtns(phase === 'loop' ? [{ t: '看看水裡', main: true, fn: look }, two && { t: '比愛心給對方', fn: () => { burst('heart', midPos(0.4), 6, 0.4); addLove(1, null, 'snkheart'); msg(pick(['在水裡比愛心，對方笑到嗆到一口水 😆', '面鏡後面的眼睛彎彎的', '隔著水也看得出來在笑'])); } }, { t: '游回岸邊', fn: home }]
+    : inWater() ? [{ t: phase === 'back' || phase === 'up' ? '游回岸邊中…' : '游回岸邊', main: true, fn: home }] : []);
+  const look = () => { const T = W.turtle?.o?.position, near = T && Math.hypot(T.x - me().x, T.z - me().z) < 2.6; seen++;
+    msg(near ? '一隻海龜慢慢從旁邊游過去 🐢，好近！' : pick(SNK_SEE)); sfx('pop');
+    if (near && st.turtleDay !== st.day) { st.turtleDay = st.day; addLove(2, '浮潛時看到海龜 🐢', 'turtle'); } };
+  const home = () => { if (phase === 'walk' || phase === 'mask') { endAct(); return; } if (phase === 'back' || phase === 'up') return; phase = 'back'; btns(); msg('慢慢游回岸邊。'); };
+  beginAct('snorkel', '🤿 浮潛', '在水邊戴上面鏡和呼吸管，準備下水。', {
+    focus: () => { const r = me().av.root.position; return new THREE.Vector3(r.x, Math.max(0.15, r.y + 0.3), r.z); }, camYaw: face + Math.PI, camPitch: 0.5, near: () => 0.95, camSpeed: () => 2.5, back: [E.x - out.x * 1.4, E.z - out.z * 1.4],
+    noExit: () => { if (!inWater()) return false; home(); return '先游回岸邊、走上沙灘再離開喔'; }, /* 在水裡按離開：先游回來，不會瞬間回到沙灘 */
+    btns: [],
+    update(dt) {
+      if (walkingIn()) return; pt += dt; const list = cs();
+      if (phase === 'walk') { phase = 'mask'; pt = 0; list.forEach(c => { c.ry = face; c.av.emote('interact', 1.2); }); msg('戴上面鏡、咬好呼吸管。'); btns(); return; }
+      if (phase === 'mask') { if (pt > 1.3) { phase = 'wade'; btns(); msg('一步一步走進水裡，水慢慢淹到腰。'); } return; }
+      if (phase === 'wade') { let left = 0; list.forEach(c => { const q = at(c, wd); c.y = null; c.moving = true; left = Math.max(left, go(c, q.x, q.z, dt, 0.7)); }); if (left < 0.05) { phase = 'swim'; pt = 0; list.forEach(c => { const y0 = c.av.root.position.y; c.av.setPose('swim'); c.y = SNK_Y; c.glide = { dx: 0, dy: y0 - SNK_Y, dz: 0, t: 0 }; }); /* 慢慢浮起來趴到水面，不會一下子跳上去 */ msg('趴下來，臉貼著水面，往珊瑚礁游過去。'); btns(); } return; }
+      if (phase === 'swim') { let left = 0; list.forEach(c => { let q = reefPt(slotOf(c)); for (let i = 0; i < 3; i++) q = reefPt(slotOf(c), Math.hypot(q.x - c.x, q.z - c.z) / SNK_SP); left = Math.max(left, go(c, q.x, q.z, dt, SNK_SP)); }); /* 游向「游到的時候」繞圈的位置，不會一直追在後面 */ if (left < 0.9 || pt > 9) { phase = 'loop'; btns(); msg('底下就是珊瑚礁了！按「看看水裡」。'); if (!loved && st.snkDay !== st.day) { loved = true; st.snkDay = st.day; addLove(two ? 3 : 2, two ? '一起在珊瑚礁浮潛 🤿' : '在珊瑚礁浮潛 🤿', 'snorkel'); } } return; }
+      if (phase === 'loop') { list.forEach(c => { const q = reefPt(slotOf(c)), d = Math.hypot(q.x - c.x, q.z - c.z); go(c, q.x, q.z, dt, Math.min(1.4, SNK_SP * 0.6 + d * 2), d > 0.4 ? undefined : q.ry); }); return; } /* 沿著珊瑚礁外圈繞，兩個人並排、手機切出去再回來也還在一起 */
+      if (phase === 'back') { let left = 0; list.forEach(c => { const q = at(c, wd); left = Math.max(left, go(c, q.x, q.z, dt, SNK_SP)); }); if (left < 0.05) { phase = 'up'; pt = 0; list.forEach(c => { const y0 = c.av.root.position.y; c.av.setPose('stand'); c.y = null; c.glide = { dx: 0, dy: y0 - standH(c.x, c.z), dz: 0, t: 0 }; c.ry = face + Math.PI; }); msg('站起來，拿下面鏡，走上岸。'); btns(); } return; }
+      if (phase === 'up') { let left = 0; list.forEach(c => { const q = at(c, -0.6); c.moving = true; left = Math.max(left, go(c, q.x, q.z, dt, 0.7)); }); if (left < 0.05) { phase = 'done'; endAct(); } }
+    },
+    end() { cs().forEach(c => { if (c.av.pose === 'swim' || groundH(c.x, c.z) < -0.15) { const q = at(c, -0.6); c.x = q.x; c.z = q.z; } c.y = null; c.av.setPose('stand'); }); if (loved || seen) addMemo('🤿', two ? '一起在珊瑚礁浮潛' : '在珊瑚礁浮潛'); },
   });
 }
 

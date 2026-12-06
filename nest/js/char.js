@@ -314,7 +314,7 @@ export class Avatar {
     if (this.emoteKind || this.clipEmote) { this.emoteT += dt; if (this.emoteT > this.emoteDur) { this.emoteKind = null; this.clipEmote = null; } }
     if (seated) this.play('Sitting', 0.3);
     else if (this.yoga) this.play('Arms folded', 0.4, 0.04); /* 瑜伽：身體不要跟著待機動作晃 */
-    else if (pose === 'lie') this.play('Arms folded', 0.4, 0.04); // 躺著：動作幾乎停住（原本站姿的晃動躺下來會變成一直抖）
+    else if (pose === 'lie' || pose === 'swim') this.play('Arms folded', 0.4, 0.04); // 躺著：動作幾乎停住（原本站姿的晃動躺下來會變成一直抖）
     else if (pose === 'crouch') this.play('Crouch', 0.35, 0.25);
     else if (pose === 'hold' && !this.clipEmote) this.play('Idle', 0.35, 0.35);
     else if (this.clipEmote && this.actions[this.clipEmote]) this.play(this.clipEmote, 0.3);
@@ -329,7 +329,10 @@ export class Avatar {
     this.lieAmt = (this.lieAmt || 0) + ((pose === 'lie' ? 1 : 0) - (this.lieAmt || 0)) * k;
     const seatOff = seated ? HIP_SEAT - hipY : 0; this.seatOff = (this.seatOff || 0) + (seatOff - (this.seatOff || 0)) * k;
     let by = this.seatOff + this.lieAmt * 0.16;
-    this.body.rotation.x = (-Math.PI / 2 + (this.lieTilt || 0)) * this.lieAmt; /* lieTilt：頭那端抬高一點（吊床） */
+    this.swimAmt = (this.swimAmt || 0) + ((pose === 'swim' ? 1 : 0) - (this.swimAmt || 0)) * k;
+    this.body.rotation.x = (-Math.PI / 2 + (this.lieTilt || 0)) * this.lieAmt + (Math.PI / 2 - 0.08) * this.swimAmt; /* lieTilt：頭那端抬高一點（吊床）；浮潛：臉朝下趴在水面，頭微微抬起 */
+    if (this.swimAmt > 0.5) by += Math.sin(this.t * 1.5) * 0.012; /* 浮在水面上，跟著水輕輕起伏 */
+    if (pose === 'swim' && !this.maskG && this.head) this.maskG = snorkelMask(this.head); if (this.maskG) this.maskG.visible = pose === 'swim';
     /* 躺著的小動作：偶爾翻身側躺、伸懶腰、雙手枕在頭後、曲起一隻腳；抱著睡時固定側身面向對方 */
     let roll = 0; const LI = this.lieIdle || (this.lieIdle = { k: null, t: 0, dur: 0, wait: 3 + Math.random() * 4, side: 1, e: 0 });
     if (pose === 'lie' && this.lieAmt > 0.8) {
@@ -345,7 +348,7 @@ export class Avatar {
     this.lieRoll = (this.lieRoll || 0) + (roll - (this.lieRoll || 0)) * Math.min(1, dt * 2.2);
     this.body.rotation.y = this.lieRoll * this.lieAmt;
     if (this.lieAmt > 0.5) by += Math.sin(this.t * 1.6) * 0.006; // 躺著輕輕的呼吸
-    this.shadow.visible = this.lieAmt < 0.3 && !seated && !this.noBlob; /* noBlob：屋外有真實陰影時不用地上的圓影 */
+    this.shadow.visible = this.lieAmt < 0.3 && (this.swimAmt || 0) < 0.3 && !seated && !this.noBlob; /* noBlob：屋外有真實陰影時不用地上的圓影 */
     // 3. 手動姿勢（覆蓋在動作上）
     const e = this.emoteKind, et = this.emoteT, R = 'RightArm', RF = 'RightForeArm', RH = 'RightHand', L = 'LeftArm', LF = 'LeftForeArm', LH = 'LeftHand';
     const s = (n, on, sp) => this.wt(n, on, dt, sp);
@@ -363,6 +366,10 @@ export class Avatar {
     const BD = this.body, lk = pose === 'lie' ? this.lieIdle?.k : null, le = this.lieIdle?.e || 0, side = Math.abs(this.lieRoll || 0) > 0.35;
     if ((w = s('legLie', pose === 'lie'))) LL.forEach(([u, l, f, sx]) => { this.aim(u, l, V(0.06 * sx, -1, 0), w, BD); this.aim(l, f, V(0.04 * sx, -1, 0), w, BD); });
     if ((w = s('armLie', pose === 'lie' && !this.emoteKind))) { const ax = this.covered ? 0.16 : 0.3, az = this.covered ? -0.12 : 0.06; this.aim(R, RF, V(-ax, -1, az), w, BD); this.aim(RF, RH, V(-0.1, -1, 0.1), w, BD); this.aim(L, LF, V(ax, -1, az), w, BD); this.aim(LF, LH, V(0.1, -1, 0.1), w, BD); }
+    /* 浮潛：兩腳伸直上下交替打水（速度跟著游的快慢），兩手放在身體兩側輕輕划 */
+    this.kick = (this.kick || 0) + dt * (2.2 + Math.min(4, this.speed * 5));
+    if ((w = s('legSwim', pose === 'swim'))) LL.forEach(([u, l, f, sx], j) => { const ph = Math.sin(this.kick + j * Math.PI); this.aim(u, l, V(0.07 * sx, -1, ph * 0.22), w, BD); this.aim(l, f, V(0.05 * sx, -1, ph * 0.32 - 0.05), w, BD); });
+    if ((w = s('armSwim', pose === 'swim' && !this.emoteKind))) { const sc = Math.sin(this.kick * 0.5) * 0.12; this.aim(R, RF, V(-0.32, -1, 0.18 + sc), w, BD); this.aim(RF, RH, V(-0.12, -1, 0.22 + sc), w, BD); this.aim(L, LF, V(0.32, -1, 0.18 - sc), w, BD); this.aim(LF, LH, V(0.12, -1, 0.22 - sc), w, BD); }
     /* 側躺：膝蓋微彎、手往前收 */
     if ((w = s('lieSide', pose === 'lie' && side, 3))) { LL.forEach(([u, l, f, sx]) => { this.aim(u, l, V(0.05 * sx, -0.72, 0.6), w, BD); this.aim(l, f, V(0.03 * sx, -0.85, -0.45), w, BD); }); if (!this.emoteKind) { this.aim(R, RF, V(-0.15, -0.5, 0.85), w, BD); this.aim(RF, RH, V(0.25, -0.4, 0.85), w, BD); this.aim(L, LF, V(0.15, -0.5, 0.85), w, BD); this.aim(LF, LH, V(-0.25, -0.4, 0.85), w, BD); } }
     /* 伸懶腰：兩手舉過頭 */
@@ -452,4 +459,17 @@ export class Avatar {
     if (this.item) { this.handSlot.parent.getWorldQuaternion(_q); this.root.getWorldQuaternion(_q2); this.handSlot.quaternion.copy(_q.invert().multiply(_q2)); }
     if (this.headHolder) this.head.rotation.z = (e === 'shy' ? Math.sin(et * 3) * 0.15 : (e === 'hug' && this.mate) ? 0.38 * (this.w.hugM || 0) : e === 'kiss' && this.mate ? 0.18 * (this.w.kiss || 0) : Math.sin(this.t * 1.3) * 0.03); // 抱抱時頭歪向一邊，兩顆頭才不會撞在一起
   }
+}
+
+/* 浮潛面鏡：一片藍色鏡片蓋住兩隻眼睛、黑色鏡框、繞過頭的帶子，右邊一根黃色呼吸管往上 */
+function snorkelMask(head) {
+  const g = new THREE.Group(), frame = new THREE.MeshToonMaterial({ color: '#25303a' }), lens = new THREE.MeshToonMaterial({ color: '#8fd4f0', transparent: true, opacity: 0.55 }), tube = new THREE.MeshToonMaterial({ color: '#ffd23a' });
+  const f = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 20), frame); f.scale.set(1.35, 0.62, 1); f.position.set(0, 0.0, 0.43); g.add(f);
+  const l = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), lens); l.scale.set(1.35, 0.62, 1); l.position.set(0, 0.0, 0.435); g.add(l);
+  const st = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.022, 4, 28), frame); st.rotation.x = Math.PI / 2; st.position.y = 0.02; g.add(st);
+  /* 只有趴著游的時候戴：那時臉朝下、後腦勺朝天，所以呼吸管沿著頭的側邊往後腦勺（-z）伸出水面 */
+  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 8), tube); t1.rotation.x = Math.PI / 2 - 0.25; t1.position.set(0.45, 0.1, -0.22); g.add(t1);
+  const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 8), tube); t2.rotation.z = Math.PI / 2; t2.position.set(0.3, -0.16, 0.36); g.add(t2);
+  const t3 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), tube); t3.rotation.x = 0.35; t3.position.set(0.45, -0.07, 0.24); g.add(t3);
+  g.visible = false; head.add(g); return g;
 }
