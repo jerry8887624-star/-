@@ -162,7 +162,8 @@ export const DECOR = [
 export const MILESTONES = [
   ['fish3', '釣到 3 種不同的東西', s => Object.keys(s.fish || {}).length >= 3, 50, 'garden-birdbath-9671de'],
   ['fish6', '釣到 6 種不同的東西', s => Object.keys(s.fish || {}).length >= 6, 100, 'frontyard-gnome-997876'],
-  ['fish10', '釣魚圖鑑全部收集', s => Object.keys(s.fish || {}).length >= 10, 200, 'andon-floor-lantern-b1b7ea'],
+  ['fish10', '釣到 10 種不同的東西', s => Object.keys(s.fish || {}).length >= 10, 200, 'andon-floor-lantern-b1b7ea'],
+  ['fish15', '四季、白天晚上的魚全部收集', s => Object.keys(s.fish || {}).length >= 15, 300, 'garden-birdbath-9671de'],
   ['shell3', '撿到 3 種貝殼', s => Object.keys(s.shells || {}).length >= 3, 50, 'birdhouse-post-66d6c1'],
   ['shell6', '貝殼全部收集', s => Object.keys(s.shells || {}).length >= 6, 120, 'cherry'],
   ['castle3', '堆了 3 座沙堡', s => (s.castles || 0) >= 3, 60, 'windsock-d5df79'],
@@ -184,6 +185,9 @@ export const RECIPES = [
   ['草莓牛奶', '🍓', '#f7c0cf', { 草莓: 2, 牛奶: 1 }, 14, 4],
   ['番茄炒蛋', '🍅', '#e8503a', { 番茄: 1, 雞蛋: 1 }, 12, 4],
   ['牛奶布丁', '🍮', '#f2d48a', { 牛奶: 1, 雞蛋: 1 }, 16, 5],
+  ['南瓜濃湯', '🎃', '#f2a03a', { 南瓜: 1, 牛奶: 1 }, 20, 5],
+  ['檸檬烤魚', '🍋', '#f2e070', { 魚: 1, 檸檬: 1 }, 18, 5],
+  ['檸檬塔', '🥧', '#f6e27a', { 檸檬: 1, 雞蛋: 1, 牛奶: 1 }, 24, 6],
   ['番茄義大利麵', '🍝', '#e8603a', {}, 3, 1],
   ['咖哩飯', '🍛', '#d8a030', {}, 3, 1],
 ];
