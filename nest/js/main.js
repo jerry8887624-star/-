@@ -407,7 +407,7 @@ function canStand(x, z) {
 const grids = {};
 function grid() {
   if (grids[scene]) return grids[scene];
-  const cell = scene === 'in' ? 0.25 : 0.5, half = scene === 'in' ? 7.5 : 48, n = Math.round(half * 2 / cell), ok = new Uint8Array(n * n);
+  const cell = scene === 'in' ? 0.25 : 0.5, half = scene === 'in' ? 7.5 : 60, /* 室外要蓋到島外的碼頭盡頭、燈塔外的岬角（島半徑 48） */ n = Math.round(half * 2 / cell), ok = new Uint8Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) ok[j * n + i] = canStand(-half + (i + 0.5) * cell, -half + (j + 0.5) * cell) ? 1 : 0;
   return (grids[scene] = { cell, half, n, ok });
 }
@@ -422,7 +422,7 @@ function findPath(sx, sz, tx, tz) {
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
   const gi = g0 % n, gj = Math.floor(g0 / n), h = k => Math.hypot(k % n - gi, Math.floor(k / n) - gj);
   gS[s0] = 0; push(s0, h(s0)); let found = false, guard = 0;
-  while (heap.length && guard++ < 60000) {
+  while (heap.length && guard++ < 120000) {
     const [, k] = pop(); if (closed[k]) continue; closed[k] = 1; if (k === g0) { found = true; break; }
     const i = k % n, j = Math.floor(k / n);
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {

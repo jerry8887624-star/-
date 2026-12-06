@@ -23,7 +23,8 @@ const W = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log
 /* 不測的地點：換場景的門、會改到存檔裡重要東西的（送出、購買）只截圖不按 */
 const SKIP = ['door', 'exit'];
 const NO_PRESS = ['wardrobe', 'mailbox', 'fridge', 'santa', 'tree', 'gh', 'puzzle'];
-const LONG_EXIT = ['snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse']; /* 水上、騎馬：離開要先回到岸上／下馬，給比較久 */
+const LONG_EXIT = ['snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse', 'cups', 'wheel', 'carousel']; /* 水上、騎馬、遊樂設施：離開要先回到岸上／下馬／到站，給比較久 */
+const FAR_M = 60; /* 路線超過這麼多公尺才算太遠（用路線長度判斷，不用秒數：測試用的瀏覽器畫面張數很低，走路會比真的手機慢很多） */
 
 /* ---------- 本機伺服器：沒開就自己開 ---------- */
 const up = url => new Promise(r => { const q = http.get(url, s => { s.resume(); r(s.statusCode < 500); }); q.on('error', () => r(false)); q.setTimeout(2000, () => { q.destroy(); r(false); }); });
@@ -76,23 +77,29 @@ async function visit(P, s, rep) {
   /* 走過去：真的用點地點標籤的方式（跟玩家一樣用尋路走），不同場景、或 --fast 才用傳送 */
   const plan = await A.evaluate(({ id, fast }) => { const N = window.__nest, s = N.SP.find(x => x.id === id); if (!s) return 'gone'; if (s.hide?.()) return 'hidden';
     if (fast || s.sc !== N.scn()) { N.teleportTo(s); return 'teleport'; }
-    const p = s.pos?.() || s, m = N.me(); if (!N.findPath(m.x, m.z, p.x, p.z)) return 'nopath'; s.el.click(); return 'walk'; }, { id: s.id, fast: FAST });
-  r.how = plan;
+    const p = s.pos?.() || s, m = N.me(), P = N.findPath(m.x, m.z, p.x, p.z); if (!P) return 'nopath';
+    let L = 0, x = m.x, z = m.z; for (const [a, b] of P) { L += Math.hypot(a - x, b - z); x = a; z = b; } window.__pt.pathM = Math.round(L); window.__pt.t0 = window.__pt.toasts.length; s.el.click(); return 'walk'; }, { id: s.id, fast: FAST });
+  r.how = plan; if (plan === 'walk') r.pathM = await A.evaluate(() => window.__pt.pathM);
   if (plan === 'gone' || plan === 'hidden') { r.skip = plan === 'hidden' ? '現在沒有顯示（條件不符）' : '找不到'; return r; }
   if (plan === 'nopath') { issue('high', '走不到這個地點（尋路找不到路）', await probe(A)); await shot(A, 'nopath'); await A.evaluate(id => window.__nest.teleportTo(window.__nest.SP.find(x => x.id === id)), s.id); }
   if (DUO) await Promise.all(P.slice(1).map(p => p.evaluate(id => { const N = window.__nest, s = N.SP.find(x => x.id === id); if (s && !s.hide?.()) N.teleportTo(s); }, s.id)));
   /* 等活動開始；走路途中每 4 秒檢查有沒有卡住 */
-  let last = await probe(A), still = 0, started = false;
-  for (let i = 0; i < 90; i++) {
+  let last = await probe(A), still = 0, started = false, idle = 0;
+  for (let i = 0; i < 300; i++) {
     await W(1000); const n = await probe(A);
     if (n.act || n.dlg) { started = true; break; }
+    /* 到了、沒有開活動也沒有對話框：一按就完成的小動作（開燈、澆花、沖腳…），要有提示訊息才算有反應 */
+    if (!n.path && !n.walkIn && i > 1 && (++idle) >= 3) { const sp = await A.evaluate(id => { const N = window.__nest, s = N.SP.find(x => x.id === id), p = s.pos?.() || s, m = N.me(); return { d: Math.hypot(m.x - p.x, m.z - p.z), r: s.r || 2.2, toasts: window.__pt.toasts.slice(window.__pt.t0 || 0) }; }, s.id);
+      if (sp.d < sp.r + 1.5) { r.kind = 'instant'; r.walkSec = Math.round((Date.now() - t0) / 1000); if (!sp.toasts.length) issue('mid', '走到了，但按下去沒有任何反應（沒有活動、對話框或提示）', n); else r.note = sp.toasts.slice(-1)[0]; await shot(A, 'instant'); await finish(); return r; }
+      if (plan === 'walk') { issue('high', `停在離地點 ${sp.d.toFixed(1)} 公尺的地方，沒有走到`, n); await shot(A, 'short'); break; } }
+    if (n.path) idle = 0;
     if (plan === 'walk' && n.path) { const d = Math.hypot(n.x - last.x, n.z - last.z); still = d < 0.15 ? still + 1 : 0; if (still >= 5) { issue('high', '走到一半卡住（5 秒沒有前進）', n); await shot(A, 'stuck'); break; } }
-    if (plan === 'walk' && !n.path && !n.act && i > 2 && i < 89) { const t = await A.evaluate(() => window.__pt.toasts.slice(-1)[0] || ''); if (/走不過去/.test(t)) { issue('high', '顯示「走不過去」', { ...n, toast: t }); break; } }
+    if (plan === 'walk' && !n.path && !n.act && i > 2) { const t = await A.evaluate(() => window.__pt.toasts.slice(-1)[0] || ''); if (/走不過去/.test(t)) { issue('high', '顯示「走不過去」', { ...n, toast: t }); break; } }
     last = n;
   }
   r.walkSec = Math.round((Date.now() - t0) / 1000);
   if (!started) { issue('high', '等了很久活動都沒有開始', await probe(A)); await shot(A, 'nostart'); await A.evaluate(() => { const N = window.__nest; if (N.act()) document.querySelector('#ap-close')?.click(); }); return r; }
-  if (plan === 'walk' && r.walkSec > 45) issue('mid', `走過去花了 ${r.walkSec} 秒（太久，玩家會不耐煩）`, null);
+  if (plan === 'walk' && r.pathM > FAR_M) issue('mid', `從上一個地點走過來要 ${r.pathM} 公尺（很遠，可以考慮加捷徑或快速移動）`, null);
   /* 對話框型的地點（信箱、菜園…）：截圖、關掉 */
   const first = await probe(A);
   if (first.dlg && !first.act) { await shot(A, 'dialog'); await closeDlg(A); r.kind = 'dialog'; await finish(); return r; }
