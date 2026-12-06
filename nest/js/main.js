@@ -5,7 +5,7 @@ import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K,
 import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
-import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
+import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
 import { Amb } from './amb.js';
 import { weatherAt, seasonOf, createWeatherFX, umbrellaItem, snowmanMesh, SEASON_DAYS, DAY0, dateOfDay } from './weather.js';
 import { initUpdates, showNewsOnce, APP_VER } from './update.js';
@@ -1063,13 +1063,17 @@ function actBeach() {
 
 // ---------- 釣魚：拋竿 → 等浮標下沉 → 收竿 → 按住拉線（別讓線斷掉）→ 把魚拉上岸、舉起來 ----------
 function rodItem() {
-  const g = new THREE.Group(); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, 1.8, 6), toon('#5a3a22')); r.position.y = 0.85; g.add(r);
-  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10), toon('#c8c8d0')); reel.rotation.z = Math.PI / 2; reel.position.set(0.04, 0.15, 0); g.add(reel);
+  const R = RODS[rodLv()], g = new THREE.Group(); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, 1.8, 6), toon(R.col)); r.position.y = 0.85; g.add(r);
+  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10), toon(R.reel || '#c8c8d0')); reel.rotation.z = Math.PI / 2; reel.position.set(0.04, 0.15, 0); g.add(reel);
   const tip = new THREE.Object3D(); tip.position.y = 1.75; g.add(tip); g.userData.tip = tip; g.rotation.x = 0.9; return g;
 }
-function pickFish() { const lucky = surpriseIs('lucky'), w = f => f[2] < 6 && lucky ? f[2] * 3 : f[2]; /* 幸運日：稀有的魚機率三倍 */ const tot = FISH.reduce((s, f) => s + w(f), 0); let r = Math.random() * tot; for (const f of FISH) { r -= w(f); if (r <= 0) return f; } return FISH[0]; }
+/* 釣竿等級（兩個人共用一支：一個人升級，另一半也拿到新的） */
+const rodLv = () => clamp(st.rod | 0, 0, RODS.length - 1);
+/* 這條魚現在釣得到嗎（季節／晚上限定） */
+const fishNow = f => !f[6] || (f[6] === 'night' ? isNight() : seasonOf(st.day).k === f[6]);
+function pickFish() { const lucky = surpriseIs('lucky'), rk = RODS[rodLv()].rare, w = f => f[2] * (lucky && f[2] < 6 ? 3 : 1) * (f[2] < 10 && f[0] !== '舊靴子' ? rk : 1); /* 幸運日：稀有的魚機率三倍；好釣竿稀有的魚也多一點（靴子不會變多） */ const L = FISH.filter(fishNow), tot = L.reduce((s, f) => s + w(f), 0); let r = Math.random() * tot; for (const f of L) { r -= w(f); if (r <= 0) return f; } return L[0]; }
 // 釣上來的東西（3D）：魚用 Polyfork 的魚上色；章魚、靴子、瓶子用程式做
-const FISH_TINT = { 小丑魚: '#ff8a3a', 藍色倒吊: '#3a7ae0', 黃金鯛: '#f2c33a', 鮪魚: '#6a7ea0', 愛心魚: '#ff6a9a' };
+const FISH_TINT = { 小丑魚: '#ff8a3a', 藍色倒吊: '#3a7ae0', 黃金鯛: '#f2c33a', 鮪魚: '#6a7ea0', 愛心魚: '#ff6a9a', 櫻花蝦: '#ff9ab8', 飛魚: '#5ab0e8', 秋刀魚: '#a8b4c4', 寒鰤: '#4a6a8a' };
 async function catchModel(f, size) {
   const name = f[0], g = new THREE.Group(); let mixer = null;
   if (FISH_TINT[name]) {
@@ -1082,8 +1086,8 @@ async function catchModel(f, size) {
     }
   } else if (name === '寄居蟹' || name === '海星') {
     const m = await load(name === '寄居蟹' ? 'crab' : 'starfish'); if (m) { const o = name === '寄居蟹' ? SkeletonUtils.clone(m.scene) : cloneModel(m); o.scale.setScalar(name === '寄居蟹' ? 0.22 : 0.9); if (name === '海星') o.rotation.x = Math.PI / 2; g.add(o); }
-  } else if (name === '小章魚') {
-    const pm = toon('#ff7a8a'); const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), pm); head.scale.y = 1.2; g.add(head);
+  } else if (name === '小章魚' || name === '夜光魷魚') {
+    const pm = name === '小章魚' ? toon('#ff7a8a') : toon('#bfe8ff', { emissive: '#2a9adf' }); const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), pm); head.scale.y = 1.2; g.add(head);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, t = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.16, 4, 6), pm); t.position.set(Math.cos(a) * 0.08, -0.16, Math.sin(a) * 0.08); t.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); g.add(t); }
     [-1, 1].forEach(s => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), toon('#1a1a1a')); e.position.set(0.05 * s, 0.03, 0.1); g.add(e); });
   } else if (name === '舊靴子') {
@@ -1099,7 +1103,7 @@ async function catchModel(f, size) {
 }
 function actFish() {
   const fx = SPOTS.fishing.x;
-  const rod = rodItem(), bob = new THREE.Group();
+  let rod = rodItem(); const bob = new THREE.Group();
   const bb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), toon('#ff4a4a')); bob.add(bb); const bw = new THREE.Mesh(new THREE.SphereGeometry(0.091, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')); bob.add(bw);
   const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
   bob.visible = ln.visible = false; OUT.add(bob); OUT.add(ln);
@@ -1111,9 +1115,22 @@ function actFish() {
   const btns = () => {
     if (state === 'fight') setBtns([{ t: '按住收線', main: true, hold: on => { holding = on; } }]);
     else if (state === 'show' && EDIBLE.includes(fish.f[0])) setBtns([{ t: '🧊 帶回家', main: true, fn: takeHome }, { t: '放回海裡', fn: press }]);
+    else if (state === 'idle' && RODS[rodLv() + 1]) { const N = RODS[rodLv() + 1]; setBtns([{ t: '拋竿', main: true, fn: press }, { t: armed ? `確定換 🪙${N.price}` : `⬆️ ${N.name}`, fn: upgrade }]); }
     else setBtns([{ t: state === 'idle' ? '拋竿' : state === 'bite' ? '收竿！' : state === 'wait' ? '等魚上鉤…' : state === 'show' ? '放回海裡' : '…', main: true, dis: state === 'fly' || state === 'land', fn: press }]);
   };
+  /* 換更好的釣竿：先說新釣竿好在哪、要多少錢，再按一次才買 */
+  let armed = false;
+  const upgrade = () => {
+    const N = RODS[rodLv() + 1]; if (!N) return;
+    if (!armed) { armed = true; msg(`${N.name}：${N.say}（🪙${N.price}，你們有 🪙${st.coins || 0}）`); btns(); return; }
+    armed = false; if ((st.coins || 0) < N.price) { msg(`小島幣不夠，還差 🪙${N.price - (st.coins || 0)}。多釣幾條魚就有了！`); btns(); return; }
+    st.coins -= N.price; st.rod = rodLv() + 1; save(); updateChips();
+    rod = rodItem(); me().av.setItem(rod); me().av.reach(true);
+    me().av.emote('cheer', 1.6); you().av.emote('clap', 1.4); burst('star', headPos(me(), 1.2), 10, 0.5); sfx('chime');
+    addMemo('🎣', `換了新釣竿：${N.name}`); const tt = $('#ap-title'); if (tt) tt.textContent = `🎣 釣魚・${N.name}`; msg(`🎣 換成${N.name}了！${N.say}`); btns();
+  };
   const press = () => {
+    armed = false;
     if (state === 'idle') { me().av.emote('throw', 0.7); setState('fly'); bob.visible = ln.visible = true; flyT = 0; target.set(fx + 4 + rand(0, 2), 0, rand(-1.6, 1)); msg('咻～'); sfx('whoosh'); btns(); }
     else if (state === 'wait') { msg('太早了，魚被嚇跑了…再試一次'); reset(); }
     else if (state === 'bite') startFight();
@@ -1128,7 +1145,7 @@ function actFish() {
   };
   const startFight = async () => {
     const f = pickFish(), size = f[3] ? Math.round(rand(f[3], f[4])) : 0;
-    fish = { f, size, power: f[0] === '鮪魚' ? 1.6 : f[0] === '愛心魚' ? 1.4 : f[0] === '舊靴子' || f[0] === '瓶中信' ? 0.5 : 0.8 + size / 60 };
+    fish = { f, size, power: f[0] === '鮪魚' ? 1.6 : f[0] === '愛心魚' ? 1.4 : f[0] === '舊靴子' || f[0] === '瓶中信' ? 0.5 : Math.min(1.5, 0.8 + size / 60) };
     setState('fight'); tension = 0.25; prog = 0; holding = false; start.copy(bob.position);
     catchO = await catchModel(f, size); catchO.g.position.copy(bob.position); catchO.g.position.y = -0.25; OUT.add(catchO.g);
     msg('魚在拉！按住「收線」，紅色區太久線會斷，放開讓牠游一下'); meter(true, tension, [0.8, 1]); btns(); sfx('splash');
@@ -1169,18 +1186,19 @@ function actFish() {
     else if (fish.record) addMemo(f[1], `${nameOf(me().i)} 釣到最大的${f[0]}：${size} 公分（新紀錄）`);
     burst(rare ? 'heart' : 'star', headPos(me(), 2), rare ? 16 : 6, 0.5); sfx('chime');
   };
-  beginAct('fish', '🎣 釣魚', '按「拋竿」，浮標往下沉的時候馬上按「收竿」！', {
+  const lim = FISH.filter(f => f[6] && fishNow(f)).map(f => f[1] + f[0]).join('、');
+  beginAct('fish', `🎣 釣魚・${RODS[rodLv()].name}`, `按「拋竿」，浮標往下沉的時候馬上按「收竿」！${lim ? `　現在限定：${lim}` : ''}`, {
     focus: () => state === 'close' ? closeAt.clone() : state === 'show' ? headPos(me(), 0.85) : new THREE.Vector3(fx + 2, DOCK.y + 0.6, 0), near: () => state === 'close' ? 0.17 : state === 'show' ? 0.72 : 0, camSpeed: () => state === 'close' || state === 'show' ? 2.2 : 0, back: [fx - 0.5, 0], camYaw: -Math.PI / 2 - 0.55, camPitch: 0.3,
     update(dt) {
       t += dt; rod.userData.tip.getWorldPosition(v3);
       if (catchO?.mixer) catchO.mixer.update(dt);
-      if (state === 'fly') { flyT += dt / 0.7; const k = Math.min(1, flyT); bob.position.lerpVectors(v3, target, k); bob.position.y += Math.sin(k * Math.PI) * 1.8; if (k >= 1) { setState('wait'); wait = surpriseIs('fish') ? rand(0.8, 2.4) : rand(2, 6); msg('靜靜等待…'); btns(); sfx('plop'); } }
+      if (state === 'fly') { flyT += dt / 0.7; const k = Math.min(1, flyT); bob.position.lerpVectors(v3, target, k); bob.position.y += Math.sin(k * Math.PI) * 1.8; if (k >= 1) { setState('wait'); wait = (surpriseIs('fish') ? rand(0.8, 2.4) : rand(2, 6)) * fullK(); msg(fullOn() ? '吃飽飽的，魚好像也比較願意上鉤…' : '靜靜等待…'); btns(); sfx('plop'); } }
       if (state === 'wait') { bob.position.y = Math.sin(t * 2.4) * 0.03; if (t > wait) { setState('bite'); msg('上鉤了！快收竿！'); btns(); sfx('bite'); } }
-      if (state === 'bite') { bob.position.y = -0.12 + Math.sin(t * 22) * 0.06; if (t > 1.15) { msg('魚跑掉了…再試一次'); reset(); } }
+      if (state === 'bite') { bob.position.y = -0.12 + Math.sin(t * 22) * 0.06; if (t > RODS[rodLv()].win) { msg('魚跑掉了…再試一次'); reset(); } }
       if (state === 'fight' && catchO) {
         // 魚一陣一陣地拉；按住收線：靠近、但線會繃緊
         pull = Math.max(0, Math.sin(t * 2.3 * fish.power) * 0.7 + Math.sin(t * 5.1) * 0.3) * fish.power;
-        if (holding) { prog += dt * (0.22 - pull * 0.08); tension += dt * (0.32 + pull * 0.45); }
+        if (holding) { prog += dt * (0.22 - pull * 0.08); tension += dt * (0.32 + pull * 0.45) * RODS[rodLv()].ten; }
         else { prog -= dt * 0.05 * fish.power; tension -= dt * 0.55; }
         prog = clamp(prog, 0, 1); tension = clamp(tension, 0, 1.05); meter(true, Math.min(1, tension), [0.8, 1]);
         if (tension >= 1) { msg('啪！線斷了…魚游走了。再試一次！'); sfx('whoosh'); catchO.g.parent?.remove(catchO.g); catchO = null; reset(); return; }
@@ -1561,8 +1579,8 @@ function actRead() {
 // 冰箱：食材數量；「魚」= 任何一條可以吃的魚
 function pantryCount(k) { const P = st.pantry || {}; return k === '魚' ? EDIBLE.filter(n => n !== '愛心魚').reduce((t, n) => t + (P[n] || 0), 0) : P[k] || 0; }
 function canCook(r) { return Object.entries(r[3]).every(([k, n]) => pantryCount(k) >= n); }
-function useIngredients(r) { const P = st.pantry; for (const [k, n] of Object.entries(r[3])) { let left = n; if (k === '魚') { for (const f of ['小丑魚', '藍色倒吊', '黃金鯛', '小章魚', '鮪魚']) while (left > 0 && P[f] > 0) { P[f]--; left--; } } else P[k] -= n; } save(); }
-const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡' };
+function useIngredients(r) { const P = st.pantry; for (const [k, n] of Object.entries(r[3])) { let left = n; if (k === '魚') { for (const f of EDIBLE.filter(n => n !== '愛心魚')) while (left > 0 && P[f] > 0) { P[f]--; left--; } } else P[k] -= n; } save(); }
+const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡', 夜光魷魚: '🦑', 櫻花蝦: '🦐', 飛魚: '🐟', 秋刀魚: '🐟', 寒鰤: '🐟' };
 function pantryText() { const P = st.pantry || {}, list = Object.entries(P).filter(([, n]) => n > 0); return list.length ? list.map(([k, n]) => `${FOOD_ICON[k] || '🍽️'}${k}×${n}`).join('　') : '空空的（釣魚帶回家、去雞舍撿雞蛋）'; }
 function actCook() {
   const p = me(), q = you(); seat(p, 4.9, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); p.y = null; seat(q, 3.8, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); q.y = null; // 站在流理台前：一個顧爐子、一個在水槽邊洗菜
@@ -1588,13 +1606,19 @@ function actCook() {
     msg(`${dish[0]}做好了，放在餐桌上！到餐桌${duo() ? '一起' : ''}吃吧。`); setBtns([{ t: '去餐桌吃飯', main: true, fn: () => { endAct(); actEat(); } }, { t: '再做一道', fn: pickRecipe }]);
   }
 }
+/* 吃飽效果：做菜→吃完，接下來一小時魚比較快上鉤、菜園長得比較快；兩個人一起吃效果更好（存在共用存檔，兩支手機一樣） */
+const FULL_MS = 60 * 60 * 1000;
+const fullOn = () => (st.full?.until || 0) > Date.now();
+const fullK = () => fullOn() ? (st.full.two ? 0.5 : 0.75) : 1; /* 等魚上鉤的時間、作物剩下的生長時間乘上這個 */
+function eatFull() { const two = !you().ghost; st.full = { until: Date.now() + FULL_MS, two: two ? 1 : 0 }; save(); updateChips();
+  toast(two ? '😋 兩個人一起吃飽了！接下來 1 小時：魚上鉤快一倍、菜園長快一倍' : '😋 吃飽了！接下來 1 小時：魚比較快上鉤、菜園長得比較快', 4200); }
 function actEat() {
   if (!IN.dish.visible) return toast('先去廚房做飯吧');
   const y = (FURN.table.seat ?? 0.47) - HIP; /* 椅子座面是量出來的 */
   const T = FURN.table; actGo(() => { seat(me(), T.x - 0.45, y, T.z - 1.0, 0); seat(you(), T.x + 0.45, y, T.z + 1.0, Math.PI); }, 250); // 坐在椅子正中間，頭不會撞到桌子
   beginAct('eat', '🍽️ 吃飯', '開動了！', {
     focus: () => new THREE.Vector3(FURN.table.x, 0.9, FURN.table.z), back: [INSPOTS.dining.x, INSPOTS.dining.z],
-    btns: [{ t: '好好吃！', main: true, fn: () => { me().av.emote('eatseat', 2.2); burst('heart', headPos(me(), 1.3), 2); addLove(1, null, 'eat'); } }, duo() && { t: '餵對方一口', fn: () => { me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.3), 5); }, 500); addLove(3, '啊～', 'feed2'); } }, { t: '吃飽了', fn: () => { IN.dish.visible = false; addMemo('🍽️', '一起吃了一頓飯'); endAct(); } }],
+    btns: [{ t: '好好吃！', main: true, fn: () => { me().av.emote('eatseat', 2.2); burst('heart', headPos(me(), 1.3), 2); addLove(1, null, 'eat'); } }, duo() && { t: '餵對方一口', fn: () => { me().av.reach(true); setTimeout(() => { me().av.reach(false); you().av.emote('shy', 1.4); burst('heart', headPos(you(), 1.3), 5); }, 500); addLove(3, '啊～', 'feed2'); } }, { t: '吃飽了', fn: () => { IN.dish.visible = false; addMemo('🍽️', '一起吃了一頓飯'); eatFull(); endAct(); } }],
   });
 }
 
@@ -1663,7 +1687,7 @@ function openBook(tab = 'memo') {
   const L = LV(), d = daysTogether();
   const body = {
     memo: () => st.diary.length ? st.diary.slice(0, 120).map(m => { const g = memoGo(m), inner = `<span class="ic">${m.icon}</span><b>${esc(m.text)}</b><small>${esc(m.d)}${m.day && st.born && m.day >= st.born ? ` · 小島第 ${m.day - st.born + 1} 天` : ''}</small>`; return g ? `<button type="button" class="memo tap" data-go="${esc(g)}">${inner}<span class="m-go">›</span></button>` : `<div class="memo">${inner}</div>`; }).join('') : '<p class="muted">還沒有回憶，去小島上走走吧。</p>',
-    col: () => `<b>✨ 稀有事件</b><div class="grid3">${RARE.map(r => `<div class="cell ${st.rares?.[r.k] ? '' : 'no'}"><span class="e">${st.rares?.[r.k] ? r.icon : '❔'}</span>${st.rares?.[r.k] ? esc(r.name) : '？？？'}<small>${st.rares?.[r.k] ? `看過 ${st.rares[r.k]} 次` : '還沒遇過'}</small></div>`).join('')}</div><p class="muted">已經找到 ${st.surFound || 0} 個每日驚喜</p><b>🎣 釣到的東西</b><div class="grid3">${FISH.map(f => `<div class="cell ${st.fish[f[0]] ? '' : 'no'}"><span class="e">${f[1]}</span>${st.fish[f[0]] ? esc(f[0]) : '？？？'}<small>${st.fish[f[0]] ? '×' + st.fish[f[0]] + (st.fishMax?.[f[0]] ? `・最大 ${st.fishMax[f[0]]} 公分` : '') : '還沒釣到'}</small></div>`).join('')}</div>
+    col: () => `<b>✨ 稀有事件</b><div class="grid3">${RARE.map(r => `<div class="cell ${st.rares?.[r.k] ? '' : 'no'}"><span class="e">${st.rares?.[r.k] ? r.icon : '❔'}</span>${st.rares?.[r.k] ? esc(r.name) : '？？？'}<small>${st.rares?.[r.k] ? `看過 ${st.rares[r.k]} 次` : '還沒遇過'}</small></div>`).join('')}</div><p class="muted">已經找到 ${st.surFound || 0} 個每日驚喜</p><b>🎣 釣到的東西</b><div class="grid3">${FISH.map(f => `<div class="cell ${st.fish[f[0]] ? '' : 'no'}"><span class="e">${f[1]}</span>${st.fish[f[0]] ? esc(f[0]) : '？？？'}<small>${st.fish[f[0]] ? '×' + st.fish[f[0]] + (st.fishMax?.[f[0]] ? `・最大 ${st.fishMax[f[0]]} 公分` : '') : '還沒釣到'}${f[6] ? `<br>${FISH_WHEN[f[6]]}才有${fishNow(f) ? '・<em>現在有</em>' : ''}` : ''}</small></div>`).join('')}</div>
       <b>🍳 一起做過的料理</b><div class="grid3">${RECIPES.map(r => `<div class="cell ${st.cooked?.[r[0]] ? '' : 'no'}"><span class="e">${r[1]}</span>${st.cooked?.[r[0]] ? esc(r[0]) : '？？？'}<small>×${st.cooked?.[r[0]] || 0}</small></div>`).join('')}</div>
       <b>💐 送過的花</b><div class="grid3">${[['鬱金香', '🌷'], ['玫瑰', '🌹'], ['滿天星', '💮'], ['向日葵', '🌻'], ['繡球花', '💠']].map(([n, e]) => `<div class="cell ${st.picked?.[n] ? '' : 'no'}"><span class="e">${e}</span>${st.picked?.[n] ? n : '？？？'}<small>×${st.picked?.[n] || 0}</small></div>`).join('')}</div>
       <b>🐚 海邊撿到的</b><div class="grid3">${SHELLS.map(s => `<div class="cell ${st.shells[s[0]] ? '' : 'no'}"><span class="e">${s[1]}</span>${esc(s[0])}<small>×${st.shells[s[0]] || 0}</small></div>`).join('')}</div>
@@ -1924,7 +1948,7 @@ function setFade(o, v, to) {
 }
 
 // ---------- 連線：其他人的角色、共用存檔、情侶互動、訪客 ----------
-const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'names', 'looks', 'anniv', 'born', 'rt', 'theme', 'pantry', 'eggs', 'fedDay', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh', 'npc'];
+const SHARED = ['closet', 'santaGot', 'lampsOff', 'letters', 'rares', 'rareDay', 'surFound', 'playDays', 'playDay', 'loveDay', 'keepPlaces', 'names', 'looks', 'anniv', 'born', 'rt', 'theme', 'pantry', 'eggs', 'fedDay', 'fish', 'fishMax', 'coins', 'inv', 'decor', 'quests', 'rewards', 'questDays', 'snowman', 'shells', 'garden', 'castles', 'letterDay', 'flowersGiven', 'dishes', 'wishes', 'fireworks', 'laps', 'coupleWorn', 'notes', 'tree', 'surprise', 'photos', 'cooked', 'picked', 'puzzle', 'gh', 'npc', 'full', 'rod', 'plots', 'lemon'];
 const LOVE_WORD = { hand: '牽你的手', hug: '抱抱你', kiss: '親親你', pat: '摸摸你的頭' };
 function newChar(look) { const c = { i: 'g', av: new Avatar(look), x: 0, z: 0, ry: 0, y: null, moving: false, locked: false, path: null, spinT: 0, stuck: 0, tilt: 0, sc: 'out' }; OUT.add(c.av.root); hookEmote(c); return c; }
 function hookEmote(c) { const orig = c.av.emote.bind(c.av); c.av.emote = (k, d) => { orig(k, d); if (MP.on && c === me()) MP.net.send({ t: 'emo', k, d }); }; }
@@ -2319,7 +2343,10 @@ function updateChips() {
   const list = questsToday(), done = list.filter(q => q.n >= QUESTS.find(x => x[0] === q.k)[2]).length;
   const qc = $('#quest-chip'); qc.innerHTML = `${icon('quest')}今日任務 <b class="n">${done}/3</b>`; qc.classList.toggle('done', done === 3); qaBadge();
   const cc = $('#coin-chip'); if (!cc.querySelector('.n')) cc.innerHTML = `${icon('coin')}<b class="n"></b>`; rollNum(cc.querySelector('.n'), st.coins || 0);
+  let fc = $('#full-chip'); if (!fc) { fc = document.createElement('button'); fc.type = 'button'; fc.id = 'full-chip'; fc.className = 'chip full-chip'; $('#coin-chip').after(fc); fc.onclick = () => toast(fullOn() ? `😋 ${st.full.two ? '一起' : ''}吃飽了：魚${st.full.two ? '上鉤快一倍' : '比較快上鉤'}、菜園${st.full.two ? '長快一倍' : '長得比較快'}，還有 ${Math.ceil((st.full.until - Date.now()) / 60000)} 分鐘` : '', 3200); }
+  fc.hidden = !fullOn(); if (fullOn()) fc.textContent = `😋 ${Math.ceil((st.full.until - Date.now()) / 60000)} 分`;
 }
+setInterval(() => { if (started()) updateChips(); }, 30000); /* 吃飽的剩餘時間每 30 秒更新 */
 $('#quest-chip').onclick = () => openQuests();
 $('#coin-chip').onclick = () => openShop();
 function openQuests() {
@@ -4542,5 +4569,5 @@ if (window.visualViewport) {
   if (visitParam.length) setupVisit();
   else if (pairParam) setupPairSplash();
   window.__booted = true;
-  window.__nest = { waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
+  window.__nest = { food: { eatFull, fullOn, fullK, rodLv, fishNow, pickFish }, waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
 })();
