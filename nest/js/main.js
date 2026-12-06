@@ -457,13 +457,14 @@ function stepChar(c, dx, dz, dt, speed) {
   if (!canStand(c.x, c.z)) { const L0 = Math.hypot(dx, dz); if (L0 > 1e-4) { c.x += dx / L0 * speed * dt; c.z += dz / L0 * speed * dt; c.ry = Math.atan2(dx, dz); c.moving = true; return true; } }
   const L = Math.hypot(dx, dz); if (L < 1e-4) { c.moving = false; return false; }
   const sx = dx / L * speed * dt, sz = dz / L * speed * dt;
-  let moved = false; const ox = c.x, oz = c.z, can = (x, z) => canStand(x, z) && !(scene === 'out' && npcHit(x, z, ox, oz)); /* 居民也當成障礙物：會從旁邊繞過去，不會穿過他 */
+  let moved = false; const ox = c.x, oz = c.z, can = (x, z) => canStand(x, z) && !(scene === 'out' && !(c.npcPass > 0) && npcHit(x, z, ox, oz)); /* 居民也當成障礙物：會從旁邊繞過去，不會穿過他；被擋住超過 1 秒（窄路上居民站著不動）就側身擠過去，不會卡住 */
   if (can(c.x + sx, c.z + sz)) { c.x += sx; c.z += sz; moved = true; }
   else { /* 撞到東西：轉一點角度沿著邊滑過去（樹、石頭、家具都不會卡住），先試偏離最少的方向 */
     const st = Math.hypot(sx, sz), a0 = Math.atan2(sx, sz);
     for (const da of [0.45, -0.45, 0.9, -0.9, 1.3, -1.3]) { const a = a0 + da, tx = Math.sin(a) * st * Math.cos(da * 0.5), tz = Math.cos(a) * st * Math.cos(da * 0.5); if (can(c.x + tx, c.z + tz)) { c.x += tx; c.z += tz; moved = true; break; } }
     if (!moved && can(c.x + sx, c.z)) { c.x += sx; moved = Math.abs(sx) > 1e-4; }
     else if (!moved && can(c.x, c.z + sz)) { c.z += sz; moved = Math.abs(sz) > 1e-4; } }
+  if (c.npcPass > 0) c.npcPass -= dt; else { c.npcWait = moved ? 0 : (c.npcWait || 0) + (canStand(c.x + sx, c.z + sz) ? dt : 0); if (c.npcWait > 1) { c.npcPass = 1.5; c.npcWait = 0; } } /* 擠過去的 1.5 秒內不把居民當障礙物 */
   const want = Math.atan2(dx, dz); let d = want - c.ry; d = Math.atan2(Math.sin(d), Math.cos(d)); c.ry += d * Math.min(1, dt * 10);
   c.moving = moved; return moved;
 }
@@ -707,8 +708,10 @@ const SP = [
   ...[[-12.6, 10.6], [-13.5, -16.5], [7, -7.5]].map(([x, z], i) => ({ id: 'sakura' + i, sc: 'out', x, z: z + 1.5, r: 1.8, icon: '🌸', name: '搖櫻花樹', run: () => shakeTree(x, z) })),
   { id: 'desk', sc: 'in', x: 5.3, z: -1.5, r: 1.3, icon: '✍️', name: '書桌', run: () => useDesk({ x: 6.52, z: -1.6, sc: 'in', name: '書桌' }, 0) },
   { id: 'guitarIn', sc: 'in', x: 1.5, z: -4.0, r: 1.1, icon: '🎸', name: '彈吉他', run: () => useGuitar({ x: 1.5, z: -4.65 }, 0) },
-  ...[[-6.45, 4.5], [1.5, -0.4], [-5.9, -4.6], [-3.3, -4.6]].map(([x, z], i) => ({ id: 'lampIn' + i, sc: 'in', x: x + (x < -6 ? 0.6 : 0), z: z + (z < -4 ? 0.6 : 0.3), r: 0.9, icon: '💡', name: '開關燈', run: () => useThing({ t: 'lamp' }, { x, z, sc: 'in' }) })),
-  ...[[-1.6, -4.5, '大盆栽'], [-6.4, -3.0, '大盆栽'], [6.4, 4.3, '大盆栽'], [2.4, 4.3, '姑婆芋'], [2.45, -4.4, '朱蕉'], [-6.35, 0.25, '蕨類']].map(([x, z, n], i) => ({ id: 'plantIn' + i, sc: 'in', x: x + (x > 0 ? -0.5 : 0.5), z: z + (z > 0 ? -0.5 : 0.5), r: 0.9, icon: '🌿', name: '澆花', run: () => useThing({ t: 'plant' }, { x, z, sc: 'in', name: n }) })),
+  /* 第 3 盞（床靠牆那一側的床頭燈）走不過去：由床的另一側那盞一起開關（兩盞床頭燈一起亮、一起關） */
+  ...[[-6.45, 4.5], [1.5, -0.4], [-5.9, -4.6], [-3.3, -4.6]].map(([x, z], i) => ({ id: 'lampIn' + i, sc: 'in', x: x + (x < -6 ? 0.6 : 0), z: z + (z < -4 ? 0.6 : 0.3), r: 0.9, icon: '💡', name: i === 3 ? '開關床頭燈' : '開關燈', run: () => useThing({ t: 'lamp' }, { x, z, sc: 'in', also: i === 3 ? [-5.9, -4.6] : null }) })).filter(s => s.id !== 'lampIn2'),
+  /* 第 2 盆在床和牆中間走不進去：站在床尾澆（stand 覆寫站的位置） */
+  ...[[-1.6, -4.5, '大盆栽'], [-6.4, -3.0, '大盆栽', [-5.7, -1.6]], [6.4, 4.3, '大盆栽'], [2.4, 4.3, '姑婆芋'], [2.45, -4.4, '朱蕉'], [-6.35, 0.25, '蕨類']].map(([x, z, n, at], i) => ({ id: 'plantIn' + i, sc: 'in', x: at ? at[0] : x + (x > 0 ? -0.5 : 0.5), z: at ? at[1] : z + (z > 0 ? -0.5 : 0.5), r: 0.9, icon: '🌿', name: '澆花', run: () => useThing({ t: 'plant' }, { x, z, sc: 'in', name: n }) })),
   { id: 'santa', sc: 'out', x: 0, z: 0, r: 1.8, icon: '🎅', name: '聖誕老公公', run: santaGift, pos: () => SEASON.santa?.o.position || { x: 999, z: 999 }, hide: () => !SEASON.santa },
   { id: 'wardrobe', sc: 'in', x: -5.7, z: -1.2, icon: '👗', name: '衣櫃', run: () => openLooks() },
 ];
@@ -3503,7 +3506,8 @@ function useThing(u, o) {
     case 'seat': return useSeat(u, o, gy);
     case 'lamp': {
       st.lampsOff = st.lampsOff || []; const k = `${sc}:${o.x.toFixed(1)},${o.z.toFixed(1)}`, off = st.lampsOff.includes(k);
-      st.lampsOff = off ? st.lampsOff.filter(x => x !== k) : [...st.lampsOff, k]; save(); applyLamps(); decorLights(); me().av.emote('interact', 0.8); sfx('click'); toast(off ? '💡 開燈了' : '關燈了'); return;
+      const ks = [k, ...(o.also ? [`${sc}:${o.also[0].toFixed(1)},${o.also[1].toFixed(1)}`] : [])];
+      st.lampsOff = off ? st.lampsOff.filter(x => !ks.includes(x)) : [...st.lampsOff.filter(x => !ks.includes(x)), ...ks]; save(); applyLamps(); decorLights(); me().av.emote('interact', 0.8); sfx('click'); toast(off ? '💡 開燈了' : '關燈了'); return;
     }
     case 'read': me().av.emote('interact', 1.2); sfx('book'); openDlg('📖 隨手翻一本書', `<p class="letter">${esc(pick(BOOK_LINES))}</p><p class="muted">在書裡畫了一條線，想念給 ${esc(partnerName())} 聽。</p>`); if (daily('read' + o.x)) addLove(1); return;
     case 'plant': me().av.emote('water', 1.6); sfx('water'); if (u.shake) setTimeout(() => burst('heart', new THREE.Vector3(o.x, gy + 2.2, o.z), 10, 1.2), 300);
