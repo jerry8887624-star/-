@@ -993,19 +993,19 @@ function actWade() {
   const place = (c, k) => { c.locked = true; c.path = null; c.moving = false; c.x = P.x + side.x * k; c.z = P.z + side.z * k; c.y = null; c.ry = face; c.av.setPose('stand'); };
   const k = myIdx() === 1 ? 0.45 : -0.45; /* 依身分分左右，兩個人同時按也不會站同一點 */
   actGo(() => { place(me(), k); if (!you().ghost && !you().remote) place(you(), -k); }, 250);
-  let t = 0, next = 2;
+  let t = 0, next = 2, alive = true;
   const kick = c => { c.av.emote('jump', 0.7); setTimeout(() => { const f = c.av.root.position; splash(new THREE.Vector3(f.x + out.x * 0.35, y0 + 0.02, f.z + out.z * 0.35), 16, out, 1); sfx('splash'); }, 180); };
   beginAct('wade', '🌊 踩浪花', '光著腳站在浪打上來的地方，海水冰冰涼涼的。', {
     focus: () => new THREE.Vector3(P.x, y0 + 0.7, P.z), back: [P.x - out.x * 2, P.z - out.z * 2], camYaw: face + 0.75, camPitch: 0.3, near: () => 0.7, // 從海那邊斜斜看回來（陸地那邊有陽傘會擋住）
     btns: [{ t: '踢水花', main: true, fn: () => { kick(me()); addLove(1, pick(['水花好漂亮', '冰冰涼涼的', '哈哈好好玩']), 'wade'); } },
       duo() ? { t: '潑你水', fn: () => { const a = me().av.root.position, b = you().av.root.position, dir = new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize(); me().av.emote('throw', 0.8); setTimeout(() => { splash(new THREE.Vector3(a.x + dir.x * 0.3, y0 + 0.05, a.z + dir.z * 0.3), 22, dir, 1.1); sfx('splash'); you().av.emote('laugh', 1.6); setTimeout(() => kick(you()), 900); }, 250); addLove(3, '互相潑水，笑成一團', 'splashfight'); } }
-        : { t: '追著浪跑', fn: () => { const c = me(); c.locked = false; c.av.emote('cheer', 1); route(c, P.x - out.x * 2.2, P.z - out.z * 2.2); setTimeout(() => { route(c, P.x, P.z); setTimeout(() => { place(c, -0.45); kick(c); }, 1600); }, 1500); addLove(1, '浪追上來了！', 'wadechase'); } }],
+        : { t: '追著浪跑', fn: () => { const c = me(); c.locked = false; c.av.emote('cheer', 1); route(c, P.x - out.x * 2.2, P.z - out.z * 2.2); setTimeout(() => { if (!alive) return; route(c, P.x, P.z); setTimeout(() => { if (!alive) return; place(c, k); kick(c); }, 1600); }, 1500); /* 跑到一半按了離開：不會再把人拉回岸邊鎖住 */ addLove(1, '浪追上來了！', 'wadechase'); } }],
     update(dt) {
       t += dt; next -= dt;
       // 浪打到腳邊時，腳邊自己濺起小水花
       if (next <= 0) { next = rand(2.2, 3.8); [me(), you()].forEach(c => { if (c.ghost || c.remote) return; const f = c.av.root.position; splash(new THREE.Vector3(f.x, y0 + 0.02, f.z), 6, null, 0.45); }); }
     },
-    end() { addMemo('🌊', duo() ? '一起在海邊踩浪花' : '在海邊踩浪花'); },
+    end() { alive = false; addMemo('🌊', duo() ? '一起在海邊踩浪花' : '在海邊踩浪花'); },
   });
 }
 
