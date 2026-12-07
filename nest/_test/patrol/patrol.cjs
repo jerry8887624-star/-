@@ -24,6 +24,7 @@ const W = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log
 const SKIP = ['door', 'exit'];
 const QUIET = ['ball']; /* 反應是畫面上的動作、不跳提示（踢球：球會飛出去） */
 const NO_PRESS = ['wardrobe', 'mailbox', 'fridge', 'santa', 'tree', 'gh', 'puzzle'];
+const ONE_USE = ['bike', 'desk', 'guitarIn']; const ONE_ACT = { guitarIn: 'guitar' }; /* 只能一個人用：雙人模式時第 2 位要讓出來（跳「正在用」提示、不進活動） */
 const LONG_EXIT = ['snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse', 'cups', 'wheel', 'carousel']; /* 水上、騎馬、遊樂設施：離開要先回到岸上／下馬／到站，給比較久 */
 const FAR_M = 60; /* 路線超過這麼多公尺才算太遠（用路線長度判斷，不用秒數：測試用的瀏覽器畫面張數很低，走路會比真的手機慢很多） */
 
@@ -114,7 +115,7 @@ async function visit(P, s, rep) {
   const f1 = (await probe(A)).frames; await W(3000); const f2 = (await probe(A)).frames;
   if (f2 === f1) issue('high', '畫面沒有在動（3 秒內沒有新的畫面）', { f1, f2 }); else if (f2 - f1 < 9) r.slow = Math.round((f2 - f1) / 3);
   const ns = await Promise.all(P.map(probe));
-  ns.forEach((n, k) => { if (!n.act) issue('high', `${DUO ? `手機${'AB'[k]}：` : ''}活動沒有開始`, n); });
+  ns.forEach((n, k) => { if (DUO && k === 1 && ONE_USE.includes(s.id)) { if (n.act === (ONE_ACT[s.id] || s.id)) issue('high', '只能一個人用的東西，兩個人同時在用', n); return; } if (!n.act) issue('high', `${DUO ? `手機${'AB'[k]}：` : ''}活動沒有開始`, n); });
   /* 兩個人疊在一起（雙人位置用陣列順序分配的老問題） */
   ns.forEach((n, k) => { if (n.you && Math.hypot(n.x - n.you.x, n.z - n.you.z) < 0.3) issue('high', `${DUO ? `手機${'AB'[k]}：` : ''}兩個人疊在同一個位置`, { me: [n.x, n.z], you: n.you }); });
   /* 兩支手機看到的位置要一樣：A 的自己 ＝ B 看到的另一半 */

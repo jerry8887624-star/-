@@ -162,7 +162,7 @@ function tickWalkIn(dt) {
       const dx = wx - c.x, dz = wz - c.z, d = Math.hypot(dx, dz);
       if (d <= step) { c.x = wx; c.z = wz; step -= d; Wk.i++; } else { c.x += dx / d * step; c.z += dz / d * step; step = 0; let a = Math.atan2(dx, dz) - c.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); c.ry += a * Math.min(1, dt * 10); } }
     /* 走路途中碰到另一個人：各自往旁邊讓一點（兩支手機各讓自己的人，加起來剛好錯開），不會穿過去或疊在一起 */
-    { const T = Wk.to, farT = Math.hypot(T.x - c.x, T.z - c.z) > 0.75;
+    { const T = Wk.to, farT = Math.hypot(T.x - c.x, T.z - c.z) > 0.75 && Wk.t < 3; /* 讓了 3 秒還過不去（對方站著不動、剛好擋在路上）：側身擠過去，不會一直被推開卡住 */
       if (farT) allChars().forEach(o => { if (o === c || !o.av?.root || o.ghost || (o.sc || 'out') !== (c.sc || 'out')) return; const op = o.walkIn || o.locked ? { x: o.x, z: o.z } : o.av.root.position; let dx = c.x - op.x, dz = c.z - op.z, d = Math.hypot(dx, dz);
         if (d >= 0.62) return; if (d < 1e-3) { const sg = pairSlot(localChars().indexOf(c)) ? 1 : -1; dx = Math.cos(c.ry) * sg; dz = -Math.sin(c.ry) * sg; d = 1; }
         const k = Math.min(0.62 - d, dt * 3) / d, nx = c.x + dx * k, nz = c.z + dz * k; if (canStand(nx, nz)) { c.x = nx; c.z = nz; } }); }
@@ -440,7 +440,16 @@ function findPath(sx, sz, tx, tz) {
   return out;
 }
 // 叫角色走到某處（then：到了之後要開始的活動）
+/* 兩個人去同一個地點：第 2 位停在旁邊 0.6 公尺，不會站在同一點（雞舍、愛情樹這種站著的活動） */
+function pairOff(x, z) { if (!you().remote || myIdx() !== 1) return [x, z]; for (const [dx, dz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (canStand(x + dx, z + dz)) return [x + dx, z + dz]; return [x, z]; }
+/* 只能一個人用的東西（腳踏車只有一台、書桌一張椅子、屋裡一把吉他）：另一半正在用就先等 */
+const ONE_USE = { bike: '腳踏車', desk: '書桌', guitar: '吉他' }; /* 活動 id → 名稱 */
+const SPOT_ACT = { guitarIn: 'guitar' }; /* 地點 id 和活動 id 不一樣的 */
+function runSpot(s) { const a = SPOT_ACT[s.id] || s.id; if (ONE_USE[a] && you().remote && you().act === a) return toast(`${nameOf(you().i)}正在用${ONE_USE[a]}，等一下再換你`); s.run(); }
+/* 兩個人幾乎同時按：都還沒看到對方就開始了，第 2 位讓出來 */
+function checkOneUse() { if (act && ONE_USE[act.id] && you().remote && you().act === act.id && myIdx() === 1) { const n = ONE_USE[act.id]; endAct(); const m = me(), o = you(), dx = m.x - o.x, dz = m.z - o.z, L = Math.hypot(dx, dz); const [x, z] = L > 0.05 ? freeSpot(m.x + dx / L, m.z + dz / L) : pairOff(m.x, m.z); route(m, x, z); /* 讓出來：往離開另一半的方向走 1 公尺，不擋他走進去 */ toast(`${nameOf(you().i)}正在用${n}，等一下再換你`); } }
 function route(c, x, z, then) {
+  if (then?.run && c === me()) [x, z] = pairOff(x, z);
   const pts = findPath(c.x, c.z, x, z);
   if (!pts) { toast('走不過去耶，換個地方試試'); c.path = null; return; }
   c.path = { x, z, then, pts, i: 0 }; c.stuck = 0;
@@ -593,8 +602,8 @@ function seat(c, x, y, z, ry, pose = 'sit') {
   if (c.ghost) return;
   // 另一半是真人：他已經坐在我要坐的位置，我就坐他的位置
   if (c.remote) { /* 雙人位置：他已經在我的位置上 → 我換過去；他還沒到 → 用固定身分分配（第 2 位坐第二個位置），兩邊同時按也不會疊在一起 */
-    const onMine = lastMeSeat && Math.hypot(c.x - lastMeSeat[0], c.z - lastMeSeat[1]) < 0.4, onTheirs = Math.hypot(c.x - x, c.z - z) < 0.4;
-    if (lastMeSeat && (onMine || (!onTheirs && myIdx() === 1))) { lastMeSeat = null; seat(me(), x, y, z, ry, pose); } return; }
+    /* 只看身分：第 2 位（myIdx 1）坐第二個位置。不看另一半現在站在哪——兩個人一起走到（或傳送到）同一個地點時，他只是剛好站在我的位置旁邊，兩支手機都會以為「被佔走了」而一起換到同一邊 */
+    if (lastMeSeat && myIdx() === 1) { lastMeSeat = null; seat(me(), x, y, z, ry, pose); } return; }
   if (c === me()) lastMeSeat = [x, z];
   c.locked = true; c.path = null; c.x = x; c.z = z; c.y = y; c.ry = ry; c.moving = false; c.av.setPose(pose); c.av.holdHand(0); }
 function unseat(c) { if (c.ghost || c.remote) return; c.walkIn = null; c.spinBack = 0; c.av.reclineAng = null; c.locked = false; c.y = null; c.tilt = 0; c.moving = false; c.av.setPose('stand'); c.av.reach(false); c.av.lean(0); c.av.setItem(null); }
@@ -799,7 +808,7 @@ function tickSpots() {
     else b.hidden = true;
   }
 }
-$('#btn-act').onclick = () => { if (nearSpot && !act) { sfx('click'); nearSpot.run(); } };
+$('#btn-act').onclick = () => { if (nearSpot && !act) { sfx('click'); runSpot(nearSpot); } };
 
 // ---------- 小木屋：進出 ----------
 async function enterHouse(at) {
@@ -978,10 +987,12 @@ function shorePoint(x, z, depth = -0.05) {
   return { x: Math.cos(a) * r, z: Math.sin(a) * r, a };
 }
 function actWade() {
-  const P = shorePoint(me().x, me().z), out = new THREE.Vector3(Math.cos(P.a), 0, Math.sin(P.a)), side = new THREE.Vector3(-out.z, 0, out.x);
+  const sp = SP.find(q => q.id === 'wade'), near = sp && Math.hypot(me().x - sp.x, me().z - sp.z) < sp.r + 1.5; /* 從「踩浪花」地點來的：兩支手機用同一個岸邊點，左右才不會錯開疊在一起 */
+  const P = near ? shorePoint(sp.x, sp.z) : shorePoint(me().x, me().z), out = new THREE.Vector3(Math.cos(P.a), 0, Math.sin(P.a)), side = new THREE.Vector3(-out.z, 0, out.x);
   const face = Math.atan2(out.x, out.z), y0 = standH(P.x, P.z);
   const place = (c, k) => { c.locked = true; c.path = null; c.moving = false; c.x = P.x + side.x * k; c.z = P.z + side.z * k; c.y = null; c.ry = face; c.av.setPose('stand'); };
-  actGo(() => { place(me(), -0.45); if (!you().ghost && !you().remote) place(you(), 0.45); }, 250);
+  const k = myIdx() === 1 ? 0.45 : -0.45; /* 依身分分左右，兩個人同時按也不會站同一點 */
+  actGo(() => { place(me(), k); if (!you().ghost && !you().remote) place(you(), -k); }, 250);
   let t = 0, next = 2;
   const kick = c => { c.av.emote('jump', 0.7); setTimeout(() => { const f = c.av.root.position; splash(new THREE.Vector3(f.x + out.x * 0.35, y0 + 0.02, f.z + out.z * 0.35), 16, out, 1); sfx('splash'); }, 180); };
   beginAct('wade', '🌊 踩浪花', '光著腳站在浪打上來的地方，海水冰冰涼涼的。', {
@@ -1047,7 +1058,7 @@ function actBeach() {
   const kite = kiteItem(); OUT.add(kite);
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff' })); OUT.add(line);
   let h = 3, want = 10, t = 0, tk = 0;
-  actGo(() => { const y = standH(x, z); [[me(), -0.45], [you(), 0.45]].forEach(([c, dx]) => { if (c.remote || c.ghost) return; c.locked = true; c.x = x + dx; c.z = z; c.y = null; c.ry = 0.1; c.moving = false; }); me().av.reach(true); }, 250);
+  actGo(() => { const y = standH(x, z); const k = myIdx() === 1 ? 0.45 : -0.45; [[me(), k], [you(), -k]].forEach(([c, dx]) => { if (c.remote || c.ghost) return; c.locked = true; c.x = x + dx; c.z = z; c.y = null; c.ry = 0.1; c.moving = false; }); me().av.reach(true); }, 250);
   quest('kite');
   beginAct('kite', '🪁 放風箏', '海風好大，風箏飛好高！', {
     focus: () => new THREE.Vector3(x + (kite.position.x - x) * 0.4, standH(x, z) + 1.2 + (kite.position.y - standH(x, z) - 1.2) * 0.4, z + (kite.position.z - z) * 0.4), near: () => Math.max(1.7, (h + 8) * 0.14), back: [x, z - 1], camYaw: Math.PI + 0.3, camPitch: 0.22, /* 人和風箏都在畫面裡 */
@@ -2529,10 +2540,10 @@ async function teleportTo(s) {
   if (s.sc !== scene) { if (s.sc === 'in') await enterHouse(); else await exitHouse(); }
   const pp = s.pos?.() || s; let x = pp.x, z = pp.z;
   if (s.id === 'dog') { x += 0.9; z += 0.9; }
-  [x, z] = freeSpot(x, z);
+  [x, z] = pairOff(...freeSpot(x, z));
   await fadeDo(() => { const p = me(); p.x = x; p.z = z; p.path = null; p.ry = Math.atan2(pp.x - x, pp.z - z) || p.ry; updateCam(0, true); }, 300);
   if (tutorial.step === 1) tutorialNext();
-  s.run();
+  runSpot(s);
 }
 
 // ---------- 跑步 ----------
@@ -2592,7 +2603,7 @@ function drawEggs() {
 }
 function actCoop() {
   const c = SPOTS.coop;
-  fadeDo(() => { const p = me(); p.x = c.x; p.z = c.z + 1.9; p.ry = Math.PI; }, 200);
+  fadeDo(() => { const p = me(); [p.x, p.z] = pairOff(c.x, c.z + 1.9); p.ry = Math.PI; }, 200); /* 兩個人一起來：第 2 位站旁邊 */
   const btns = () => setBtns([
     { t: '撿雞蛋', s: eggsToday() ? `還有 ${eggsToday()} 顆` : '今天撿完了', main: true, dis: !eggsToday(), fn: () => {
       if (!eggsToday()) return; st.eggs.n--; st.pantry = st.pantry || {}; st.pantry['雞蛋'] = (st.pantry['雞蛋'] || 0) + 1; save(); drawEggs();
@@ -2857,13 +2868,13 @@ function frame() {
       const P = p.path, last = P.i >= P.pts.length - 1, [wx, wz] = P.pts[Math.min(P.i, P.pts.length - 1)];
       const dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
       const dEnd = Math.hypot(P.x - p.x, P.z - p.z), arrive = P.then ? Math.min(1.4, P.then.r * 0.6) : 0.15;
-      if (dEnd < arrive || (last && d < 0.15)) { const then = P.then; p.path = null; p.moving = false; if (then && !act) then.run(); }
+      if (dEnd < arrive || (last && d < 0.15)) { const then = P.then; p.path = null; p.moving = false; if (then && !act) runSpot(then); }
       else if (!last && d < 0.35) P.i++;
       else if (!stepChar(p, dx, dz, dt, st.run ? WALK.run : WALK.walk)) { p.stuck += dt; if (p.stuck > 0.8) { p.stuck = 0; const re = findPath(p.x, p.z, P.x, P.z); if (re && !P.retried) { P.pts = re; P.i = 0; P.retried = true; } else p.path = null; } } else p.stuck = 0;
     } else p.moving = false;
   }
   if (!act || !you().locked) partnerAI(dt);
-  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt);
+  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt); checkOneUse();
   if (act && walkingIn() && Math.hypot(joy.x, joy.y) > 0.4) endAct(); /* 走過去的路上推搖桿 = 不做了 */
   if (act && !walkingIn()) { act.t += dt; act.update?.(dt); } /* 兩個人都走到定點，活動才開始計時 */
   placeRoots(dt);
