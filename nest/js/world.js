@@ -297,7 +297,7 @@ function buildYoga(S) {
 /* ---------- 木屋前的峇里島庭院：踏腳石步道、火把、峇里涼亭（臥榻）、錦鯉蓮花池、熱帶植物 ---------- */
 /* 狗屋：木屋右前方，門朝著院子；狗狗晚上、想睡的時候會自己走回來睡 */
 export const DOGHOUSE = { x: 4.85, z: -9.0, ry: Math.PI / 2 }; /* 貼著木屋東邊的牆，門朝東：不擋到屋前和雞舍之間的路 */
-export const BALI = { bale: { x: 5.6, z: 4.4, ry: -Math.PI / 2, s: 0.85 }, pond: { x: -3.3, z: 1.3, ry: 0.15, s: 1.05 }, torches: [[-1.15, 1.6], [1.15, 1.6], [-1.15, 6.2], [1.15, 6.2]] };
+export const BALI = { bale: { x: 5.6, z: 4.4, ry: -Math.PI / 2, s: 0.85 }, pond: { x: -3.3, z: 1.3, ry: 0.15, s: 1.05 }, torches: [[-1.15, 1.6], [1.15, 1.6], [-1.15, 6.2], [1.15, 6.2]], gate: { x: 0, z: 7.55, gap: 2.1 } };
 function buildBali(S, W) {
   const B = BALI.bale, jobs = [], g = new THREE.Group(); S.add(g);
   /* 步道：門口一路到庭院前緣，左右微微錯開 */
@@ -325,6 +325,23 @@ function buildBali(S, W) {
   /* 火把：晚上會亮 */
   W.torches = []; BALI.torches.forEach(([x, z]) => { jobs.push(one(S, 'reed-fire-torch-f7453e', x, z, x * 0.7, 0.6, { col: 0.25 }));
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.85, depthWrite: false })); f.position.set(x, LAND_Y + 1.78, z); f.visible = false; S.add(f); W.torches.push(f); });
+  /* 峇里分裂門（candi bentar）：庭院和沙灘的分界。踏腳石走到門口結束，穿過門才是往海邊的木棧道。
+     兩半左右對稱，內側是一刀切開的直面，外側一層一層往下收；紅磚身、灰石腰帶和雕花板 */
+  { const G = BALI.gate, g = G.gap / 2, brick = toon('#b45a3e'), brickD = toon('#94452f'), stone = toon('#a49d90'), stoneD = toon('#827b70');
+    const g2 = new THREE.Group(); g2.position.set(G.x, LAND_Y, G.z); S.add(g2);
+    [-1, 1].forEach(s => { const half = new THREE.Group(); half.scale.x = s; g2.add(half);
+      const hb = (w, h, d, mat, x0, y0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x0 + w / 2, y0 + h / 2, z); m.castShadow = true; m.receiveShadow = true; half.add(m); return m; };
+      hb(1.3, 0.22, 1.0, stoneD, g - 0.06, 0); /* 石頭底座 */
+      hb(1.12, 0.98, 0.8, brick, g, 0.22); /* 紅磚門身 */
+      [-1, 1].forEach(f => { hb(0.5, 0.5, 0.03, stone, g + 0.34, 0.42, f * 0.41); hb(0.3, 0.3, 0.03, stoneD, g + 0.44, 0.52, f * 0.43); }); /* 前後兩面的雕花石板 */
+      hb(1.2, 0.1, 0.9, stone, g - 0.04, 1.2); /* 石腰帶 */
+      let y = 1.3; for (let k = 0; k < 4; k++) { const w = 1.0 - k * 0.2, d = 0.76 - k * 0.1;
+        hb(w, 0.24, d, k % 2 ? brickD : brick, g, y); hb(w + 0.05, 0.05, d + 0.06, stone, g - 0.02, y + 0.24); /* 一層磚、一層石簷 */
+        hb(0.1, 0.12, 0.1, stone, g + w - 0.08, y + 0.29); /* 每層外側翹起的小石角 */
+        y += 0.29; }
+      hb(0.16, 0.26, 0.16, stone, g, y); hb(0.1, 0.1, 0.1, stoneD, g + 0.03, y + 0.26); /* 頂上的尖 */
+    });
+    [-1, 1].forEach(s => BOXES.push(s < 0 ? [G.x - g - 1.24, G.z - 0.5, G.x - g + 0.06, G.z + 0.5] : [G.x + g - 0.06, G.z - 0.5, G.x + g + 1.24, G.z + 0.5])); }
   /* 熱帶植物（雞蛋花用櫻花樹換成白黃花） */
   jobs.push(one(S, 'cherry', -2.6, 8.1, 1.2, 0.85, { col: 0.4 }).then(o => o && frangipani(o)), one(S, 'cherry', -6.9, 2.0, 2.6, 0.8, { col: 0.4 }).then(o => o && frangipani(o)));
   jobs.push(one(S, 'banana-plant-978d7f', -6.6, -2.2, 0.6, 0.42, { col: 0.35 }), one(S, 'banana-plant-978d7f', 8.2, 6.6, 2.2, 0.38, { col: 0.35 }));
