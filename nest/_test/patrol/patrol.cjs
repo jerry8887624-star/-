@@ -105,10 +105,14 @@ async function visit(P, s, rep) {
   const first = await probe(A);
   if (first.dlg && !first.act) { await shot(A, 'dialog'); await closeDlg(A); r.kind = 'dialog'; await finish(); return r; }
   /* 等走進位置（walkIn）結束 */
-  for (let i = 0; i < 30; i++) { const ns = await Promise.all(P.map(probe)); if (ns.every(n => !n.walkIn)) break; await W(700); if (i === 29) issue('mid', '走進活動位置超過 20 秒還沒站定', ns[0]); }
+  /* 有在動就繼續等（雙人模式兩支手機同時用軟體繪圖，一秒可能只有一張畫面，走進位置會很慢）；5 秒完全沒移動、或等超過 2 分鐘才算沒站定 */
+  { let last = null, still = 0; for (let t = 0; ; t += 0.7) { const ns = await Promise.all(P.map(probe)); if (ns.every(n => !n.walkIn)) break;
+    const pos = ns.map(n => n.x.toFixed(2) + ',' + n.z.toFixed(2)).join('|'); still = pos === last ? still + 0.7 : 0; last = pos;
+    if (still > 5 || t > 120) { issue('mid', still > 5 ? '走進活動位置時卡住（5 秒沒移動）' : '走進活動位置超過 2 分鐘還沒站定', ns[0]); break; } await W(700); } }
   await W(1200);
-  const f1 = (await probe(A)).frames; await W(1000); const f2 = (await probe(A)).frames;
-  if (f2 - f1 < 2) issue('high', '畫面沒有在動（1 秒內沒有新的畫面）', { f1, f2 });
+  /* 畫面張數：3 秒完全沒有新畫面才是當掉；很少（每秒不到 3 張）是測試環境太慢，記下來但不算遊戲的問題 */
+  const f1 = (await probe(A)).frames; await W(3000); const f2 = (await probe(A)).frames;
+  if (f2 === f1) issue('high', '畫面沒有在動（3 秒內沒有新的畫面）', { f1, f2 }); else if (f2 - f1 < 9) r.slow = Math.round((f2 - f1) / 3);
   const ns = await Promise.all(P.map(probe));
   ns.forEach((n, k) => { if (!n.act) issue('high', `${DUO ? `手機${'AB'[k]}：` : ''}活動沒有開始`, n); });
   /* 兩個人疊在一起（雙人位置用陣列順序分配的老問題） */
@@ -160,8 +164,16 @@ async function visit(P, s, rep) {
     const A = await newPhone(b, base, null); await A.fill('#name0', '巡島A'); await A.click('#start-btn'); await W(1500); await A.click('#coach-skip').catch(() => {});
     await A.click('#btn-net'); await W(600); await A.click('#net-create'); await A.waitForFunction(() => window.__nest.MP.owner?.pair, null, { timeout: 30000 });
     const code = await A.evaluate(() => window.__nest.MP.owner.pair); await closeDlg(A);
-    const B = await newPhone(b, base + '&pair=' + code, null); await W(10000); await B.fill('#name0', '巡島B', { timeout: 30000 }).catch(() => {}); await B.click('#start-btn', { timeout: 30000 }).catch(() => {}); await W(7000);
-    await B.click('#coach-skip').catch(() => {}); await Promise.all([closeDlg(A), closeDlg(B)]);
+    const B = await newPhone(b, base + '&pair=' + code, null);
+    /* B 加入：填名字、按「加入小島」，再確認 A 真的看到另一半上線；沒成功就重試，三次都不行就停下來（不要拿一個人的結果冒充雙人巡島） */
+    let joined = false;
+    for (let t = 0; t < 3 && !joined; t++) {
+      await B.evaluate(() => { const i = document.querySelector('#name0'); if (i) { i.value = '巡島B'; i.dispatchEvent(new Event('input', { bubbles: true })); } const s = document.querySelector('#start-btn'); if (s && s.offsetParent) s.click(); });
+      joined = await A.waitForFunction(() => { const q = window.__nest.you(); return !!(q && !q.ghost); }, null, { timeout: 45000 }).then(() => true, () => false);
+      if (!joined) log(`B 還沒加入，第 ${t + 1} 次重試`);
+    }
+    if (!joined) { await B.screenshot({ path: path.join(OUT, 'join-fail-B.png') }).catch(() => {}); throw new Error('B 沒有加入小島（A 看不到另一半），雙人巡島停止'); }
+    await W(3000); await B.click('#coach-skip').catch(() => {}); await Promise.all([closeDlg(A), closeDlg(B)]);
     await A.evaluate(s => { const N = window.__nest; Object.assign(N.st, { coins: s.coins, pantry: s.pantry }); }, SAVE);
     P = [A, B];
   }
@@ -176,7 +188,7 @@ async function visit(P, s, rep) {
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ seed: SEED, tod: TOD, duo: DUO, fast: FAST, spots: rep }, null, 1));
   }
   writeHtml(rep); await b.close();
-  const n = rep.reduce((t, r) => t + r.issues.length, 0); log(`\n巡完了：${rep.length} 個地點，${n} 個問題。報告：${path.join(OUT, 'report.html')}`); process.exit(0);
+  const n = rep.reduce((t, r) => t + r.issues.length, 0); log(`\n巡完了：${rep.length} 個地點，${n} 個問題。報告：${path.join(OUT, 'report.html')}`); { const sl = rep.filter(r => r.slow != null); if (sl.length) log(`（測試環境畫面很慢的地點 ${sl.length} 個，每秒約 ${Math.min(...sl.map(r => r.slow))}～${Math.max(...sl.map(r => r.slow))} 張：走位、動畫相關的結果可能不準，要在真的手機上確認）`); } process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
 
 function writeHtml(rep) {
