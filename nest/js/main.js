@@ -868,7 +868,7 @@ function goSurprise() {
 function actSwing() {
   const sw = W.swing, pv = sw.userData.pivot, seatG = sw.userData.seat;
   let amp = 0.18, ph = 0, tick = 0;
-  const mine = you().remote && you().act === 'swing' && you().x < SPOTS.swing.x ? 0.42 : -0.42;
+  const mine = myIdx() === 1 ? 0.42 : -0.42; /* 依身分分左右（不看另一半是不是已經坐上去）：兩支手機同時按也不會坐在同一邊 */
   const place = () => {
     [[me(), mine], [you(), -mine]].forEach(([c, x]) => { if (c.remote || c.ghost) return; seatG.localToWorld(v3.set(x, 0.05, 0.02)); c.locked = true; c.x = v3.x; c.z = v3.z; c.y = v3.y - HIP; c.ry = 0; c.tilt = pv.rotation.x; c.av.setPose('swing'); });
   };

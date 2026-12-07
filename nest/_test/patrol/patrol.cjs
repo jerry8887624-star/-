@@ -160,8 +160,16 @@ async function visit(P, s, rep) {
     const A = await newPhone(b, base, null); await A.fill('#name0', '巡島A'); await A.click('#start-btn'); await W(1500); await A.click('#coach-skip').catch(() => {});
     await A.click('#btn-net'); await W(600); await A.click('#net-create'); await A.waitForFunction(() => window.__nest.MP.owner?.pair, null, { timeout: 30000 });
     const code = await A.evaluate(() => window.__nest.MP.owner.pair); await closeDlg(A);
-    const B = await newPhone(b, base + '&pair=' + code, null); await W(10000); await B.fill('#name0', '巡島B', { timeout: 30000 }).catch(() => {}); await B.click('#start-btn', { timeout: 30000 }).catch(() => {}); await W(7000);
-    await B.click('#coach-skip').catch(() => {}); await Promise.all([closeDlg(A), closeDlg(B)]);
+    const B = await newPhone(b, base + '&pair=' + code, null);
+    /* B 加入：填名字、按「加入小島」，再確認 A 真的看到另一半上線；沒成功就重試，三次都不行就停下來（不要拿一個人的結果冒充雙人巡島） */
+    let joined = false;
+    for (let t = 0; t < 3 && !joined; t++) {
+      await B.evaluate(() => { const i = document.querySelector('#name0'); if (i) { i.value = '巡島B'; i.dispatchEvent(new Event('input', { bubbles: true })); } const s = document.querySelector('#start-btn'); if (s && s.offsetParent) s.click(); });
+      joined = await A.waitForFunction(() => { const q = window.__nest.you(); return !!(q && !q.ghost); }, null, { timeout: 45000 }).then(() => true, () => false);
+      if (!joined) log(`B 還沒加入，第 ${t + 1} 次重試`);
+    }
+    if (!joined) { await B.screenshot({ path: path.join(OUT, 'join-fail-B.png') }).catch(() => {}); throw new Error('B 沒有加入小島（A 看不到另一半），雙人巡島停止'); }
+    await W(3000); await B.click('#coach-skip').catch(() => {}); await Promise.all([closeDlg(A), closeDlg(B)]);
     await A.evaluate(s => { const N = window.__nest; Object.assign(N.st, { coins: s.coins, pantry: s.pantry }); }, SAVE);
     P = [A, B];
   }
