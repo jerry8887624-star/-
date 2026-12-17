@@ -562,14 +562,14 @@ function loveAction(kind) {
   if (kind === 'hand') {
     if (act || scene === 'in' && false) return;
     st.hand = !st.hand; save();
-    if (st.hand) { toast(`${nameOf(me().i)} 牽起了 ${nameOf(you().i)} 的手 🤝`); addLove(2, null, 'hand'); burst('heart', midPos(1.3), 3); }
+    if (st.hand) { toast(`${nameOf(me().i)} 牽起了 ${nameOf(you().i)} 的手 🤝`); addLove(2, null, 'hand'); npcReact('hand'); burst('heart', midPos(1.3), 3); }
     else toast('放開手了');
     return;
   }
   if (act) { // 活動中：就地做動作
     const [a, b] = [me().av, you().av];
     if (kind === 'kiss') { a.emote('kiss', 1.4); b.emote('shy', 1.6); } else if (kind === 'hug') { a.emote('hug', 1.6); b.emote('hug', 1.6); } else { a.emote(kind === 'jump' ? 'cheer' : 'pat', 1.4); b.emote('shy', 1.4); }
-    burst('heart', midPos(), kind === 'kiss' ? 9 : 5); sfx('pop'); addLove(kind === 'kiss' ? 3 : 2, null, kind);
+    burst('heart', midPos(), kind === 'kiss' ? 9 : 5); sfx('pop'); addLove(kind === 'kiss' ? 3 : 2, null, kind); npcReact(kind);
     return;
   }
   if (kind === 'wave') { me().av.emote('wave', 1.5); you().av.emote('wave', 1.5); return; }
@@ -578,6 +578,7 @@ function loveAction(kind) {
   lovePending = { kind, t: 0 }; me().path = null;
 }
 function doLove(kind) {
+  npcReact(kind); /* 旁邊的居民看到了 */
   const p = me(), q = you();
   p.ry = Math.atan2(q.x - p.x, q.z - p.z); q.ry = Math.atan2(p.x - q.x, p.z - q.z);
   const n = { hug: 2, kiss: 3, pat: 2, jump: 1 }[kind] || 1;
@@ -2153,7 +2154,7 @@ function requestLove(k) {
   if (k === 'hand') {
     if (MP.lead || MP.led) { MP.net.send({ t: 'love', to: pid, k: 'unhand' }); MP.lead = false; MP.led = null; toast('放開手了'); return; }
     if ((q.sc || 'out') !== scene || Math.hypot(q.x - me().x, q.z - me().z) > 8) return toast(`走到 ${nameOf(q.i)} 身邊再牽手吧`);
-    MP.net.send({ t: 'love', to: pid, k }); MP.lead = true; toast(`牽起 ${nameOf(q.i)} 的手 🤝`); addLove(2, null, 'hand'); burst('heart', midPos(1.3), 3); return;
+    MP.net.send({ t: 'love', to: pid, k }); MP.lead = true; toast(`牽起 ${nameOf(q.i)} 的手 🤝`); addLove(2, null, 'hand'); npcReact('hand'); burst('heart', midPos(1.3), 3); return;
   }
   if ((q.sc || 'out') !== scene) return toast(`${nameOf(q.i)} 在${(q.sc || 'out') === 'in' ? '小木屋裡' : '屋外'}，先去找他吧`);
   const d = Math.hypot(q.x - me().x, q.z - me().z);
@@ -2168,14 +2169,14 @@ function loveNow(k, pid) {
   if (k === 'hug') { p.av.emote('hug', 2.4); setTimeout(() => burst('heart', midPos(1.3), 7, 0.4), 300); }
   if (k === 'kiss') { p.av.emote('kiss', 1.8); setTimeout(() => burst('heart', midPos(1.55), 10, 0.4), 500); }
   if (k === 'pat') { p.av.emote('pat', 1.8); setTimeout(() => burst('heart', headPos(q, 1.8), 4, 0.3), 400); }
-  sfx('pop'); addLove(LOVE_PTS[k] || 1, null, k);
+  sfx('pop'); addLove(LOVE_PTS[k] || 1, null, k); npcReact(k);
 }
 function onLoveReq(from, k) {
   const c = peerChar(from); if (!c) return;
   if (k === 'unhand') { MP.lead = false; MP.led = null; toast(`${peerName(from)} 放開手了`); return; }
   if (k === 'hand') {
     if (act && !act.free) { MP.net.send({ t: 'loveok', to: from, k, ok: 0 }); return; } /* 正在釣魚、做飯：不會被拉走 */
-    if (act) endAct(); MP.led = c; toast(`${peerName(from)} 牽起你的手 🤝（推搖桿就會放開）`); burst('heart', headPos(me(), 1.4), 3); return;
+    if (act) endAct(); MP.led = c; toast(`${peerName(from)} 牽起你的手 🤝（推搖桿就會放開）`); burst('heart', headPos(me(), 1.4), 3); npcReact('hand'); return;
   }
   if (!LOVE_PTS[k]) return;
   /* 對方走過來抱你、親你、摸你的頭：轉向他、自然回應（不跳視窗、不打斷你正在做的事） */
@@ -2183,7 +2184,7 @@ function onLoveReq(from, k) {
   if (k === 'hug') { p.av.emote('hug', 2.4); toast(`${peerName(from)} 抱住了你 🤗`, 2200); }
   if (k === 'kiss') { setTimeout(() => p.av.emote('shy', 1.8), 450); toast(`${peerName(from)} 親了你一下 😘`, 2200); }
   if (k === 'pat') { setTimeout(() => p.av.emote('shy', 1.6), 300); toast(`${peerName(from)} 摸摸你的頭`, 2200); }
-  setTimeout(() => burst('heart', headPos(p, 1.6), k === 'kiss' ? 8 : 5, 0.35), 400); sfx('pop');
+  setTimeout(() => burst('heart', headPos(p, 1.6), k === 'kiss' ? 8 : 5, 0.35), 400); sfx('pop'); npcReact(k); /* 被抱的那一方也看得到居民的反應 */
 }
 function onLoveOk(from, k, ok) { if (k === 'hand' && !ok) { MP.lead = false; toast(`${peerName(from)} 正在忙，等一下再牽`); } }
 // 這支手機的角色被牽著走、或走過去讓對方抱
@@ -2747,6 +2748,40 @@ function goNpc(id) {
   if (act) endAct(); route(me(), c.x, c.z, s);
 }
 const hearts = lv => '♥'.repeat(lv) + '♡'.repeat(AFF_LV.length - 1 - lv);
+/* ---------- 居民會注意到你們：走過身邊會打招呼；看到牽手、抱抱、親親會害羞或拍手；換了新衣服會稱讚。好感度越高，說的話越親 ---------- */
+const NOTICE = { last: new Map(), all: 0, t: 0, look: '' };
+const GREET = [
+  ['你好～', '歡迎來散步。'],
+  ['嗨！', '又見面了！', '今天天氣不錯呢。'],
+  ['{n}，今天也來散步啊？', '{n}！有空來找我聊天喔。'],
+  ['{n}！看到你們就開心。', '{n}，你們今天看起來心情很好喔。', '嘿，{n}，等一下要去哪裡玩？'],
+  ['{n}～我的好朋友！', '{n}，你們兩個是我最喜歡的人了。', '{n}！我剛好想到你們耶。'],
+];
+const HAND_LINES = ['哎呀，手牽得好緊～', '真甜蜜，好羨慕喔。', '你們兩個走在一起好登對！'];
+const LOVE_LINES = { hug: ['抱抱！好溫暖的畫面。', '哇～我都不好意思看了。'], kiss: ['哎唷！🙈', '我什麼都沒看到喔～', '好甜喔，我要害羞了！'], hand: HAND_LINES };
+const LOOK_LINES = ['換新衣服了？很好看耶！', '今天這套好適合你！', '哇，今天穿得好可愛。'];
+const npcCanSee = c => c.vis && c.sc === 'out' && scene === 'out';
+function noticeSay(c, text, emote) { const p = me(); NOTICE.last.set(c.def.id, performance.now()); NOTICE.all = performance.now(); npcFace(c, p.x, p.z, 5); c.av.emote(emote, 1.6); showSay(c, text.replace('{n}', nameOf(myIdx()))); }
+/* 看到你們親密的動作：附近（6 公尺內）的居民反應，每個人 20 秒內只反應一次 */
+function npcReact(kind) {
+  if (MP.role === 'g' || !LOVE_LINES[kind]) return; const p = me(), now = performance.now();
+  npcList().filter(c => npcCanSee(c) && Math.hypot(c.x - p.x, c.z - p.z) < 6 && now - (NOTICE.last.get(c.def.id + ':' + kind) || -1e9) > 20000).slice(0, 2).forEach((c, i) => setTimeout(() => {
+    NOTICE.last.set(c.def.id + ':' + kind, performance.now()); noticeSay(c, pick(LOVE_LINES[kind]), kind === 'kiss' ? 'shy' : pick(['clap', 'cheer'])); }, 500 + i * 700));
+}
+/* 每半秒看一次：身邊 3 公尺內的居民，90 秒內沒打過招呼就打一次（全部居民加起來 6 秒內最多一句，不會吵） */
+function tickNotice(dt) {
+  if ((NOTICE.t += dt) < 0.5) return; NOTICE.t = 0;
+  if (MP.role === 'g' || !started() || scene !== 'out' || act) return;
+  const now = performance.now(), p = me(); if (now - NOTICE.all < 6000) return;
+  const lookNow = JSON.stringify(st.looks[myIdx()] || {}); if (!NOTICE.look) NOTICE.look = lookNow; /* 打開 App 時穿的那套不算新衣服 */
+  for (const c of npcList()) {
+    if (!npcCanSee(c) || Math.hypot(c.x - p.x, c.z - p.z) > 3.2 || now - (NOTICE.last.get(c.def.id) || -1e9) < 90000) continue;
+    const lv = affLevel(npcSt().aff[c.def.id] || 0), together = duo() && Math.hypot(you().x - p.x, you().z - p.z) < 3;
+    if (lv >= 1 && lookNow !== NOTICE.look && c.seenLook !== lookNow) { c.seenLook = lookNow; noticeSay(c, pick(LOOK_LINES), 'clap'); return; }
+    if (st.hand && together) { noticeSay(c, pick(HAND_LINES), pick(['shy', 'clap'])); return; }
+    noticeSay(c, pick(GREET[lv]), 'wave'); return;
+  }
+}
 function npcLine(c) {
   const d = c.def, k = npcKey(c), L = d.lines, h = st.tod, both = duo() && Math.hypot(you().x - me().x, you().z - me().z) < 4, lv = MP.role === 'g' ? 0 : affLevel(npcSt().aff[d.id] || 0);
   const extra = [];
@@ -2880,7 +2915,7 @@ function frame() {
     } else p.moving = false;
   }
   if (!act || !you().locked) partnerAI(dt);
-  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt); checkOneUse(); if (!me().path?.far && !$('#go-now').hidden) goNow(null); /* 到了、改用搖桿、開始活動：按鈕收起來 */
+  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt); checkOneUse(); tickNotice(dt); if (!me().path?.far && !$('#go-now').hidden) goNow(null); /* 到了、改用搖桿、開始活動：按鈕收起來 */
   if (act && walkingIn() && Math.hypot(joy.x, joy.y) > 0.4) endAct(); /* 走過去的路上推搖桿 = 不做了 */
   if (act && !walkingIn()) { act.t += dt; act.update?.(dt); } /* 兩個人都走到定點，活動才開始計時 */
   placeRoots(dt);
@@ -4699,5 +4734,5 @@ if (window.visualViewport) {
   if (visitParam.length) setupVisit();
   else if (pairParam) setupPairSplash();
   window.__booted = true;
-  window.__nest = { scn: () => scene, findPath: (a, b, c, d) => findPath(a, b, c, d), groundY: c => groundY(c), food: { eatFull, fullOn, fullK, rodLv, fishNow, pickFish }, waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
+  window.__nest = { scn: () => scene, findPath: (a, b, c, d) => findPath(a, b, c, d), groundY: c => groundY(c), food: { eatFull, fullOn, fullK, rodLv, fishNow, pickFish }, waiter: { tableCup: s => CW?.onTable(s), pending: s => CW?.pending(s) }, dwaiter: () => DW, drawDecor: () => drawDecor(), npcs: () => npcList(), npcReact: k => npcReact(k), DSP: () => DSP, CHAT, build: () => build, buildSet: (x, z) => { build.x = x; build.z = z; buildCheck(); return [build.top, build.ok]; }, canStand: (x, z) => canStand(x, z), bond: { addLove, countPlayDay, festivalCheck, surpriseAt, surpriseNow, rareStart, MINI, RAREFX, setupSurprise, surpriseToday, actSurprise, drawTree, annivCheck, dailyCheck, checkAway, SUR, TREE }, get st() { return st; }, IN: () => IN, view, OUT, pantryText, tutorial, weatherAt, seasonOf, WX: () => WX, teleportTo, quest, openShop, cam, MP, chars, allChars, forceSave: () => save(), W: () => W, act: () => act, SP, me, you, scene: () => scene, setTod: t => { st.tod = t; } };
 })();
