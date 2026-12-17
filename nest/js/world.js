@@ -358,6 +358,70 @@ function buildBali(S, W) {
 /* 雞蛋花：花換成奶白，中間一點黃 */
 function frangipani(o) { o.traverse(m => { if (!m.isMesh || !m.geometry.attributes.color) return; m.geometry = m.geometry.clone(); /* 頂點色：先複製，不然全島的櫻花都會變白 */
   const C = m.geometry.attributes.color; for (let i = 0; i < C.count; i++) { const r = C.getX(i), g = C.getY(i), b = C.getZ(i); if (r > 0.45 && g < r * 0.85 && b > g * 0.9) { const k = (r + g + b) / 3 / r; C.setXYZ(i, ...(k > 0.75 ? [0.98, 0.95, 0.88] : [0.97, 0.82, 0.42])); } } C.needsUpdate = true; }); }
+/* ---------- 小島市集：小木屋西邊的草地（田和木屋中間）。三個攤位面向木屋（+x），客人站在攤位前、老闆站在攤位後
+   早市 6–12：阿海的魚攤（藍白遮雨棚）、阿土伯的菜攤；夜市 17–23：同一個遮雨棚換燈婆婆賣燈籠、小麥的屋台小吃 ---------- */
+export const MARKET = { ry: Math.PI / 2, stalls: { fish: { x: -14.6, z: -11.2, d: 0.5 }, farm: { x: -14.6, z: -7.8, d: 1.0, back: [0.35, -1.42] }, snack: { x: -14.6, z: -4.6, d: 0.62 } }, sign: { x: -11.4, z: -13.4 }, poles: [[-12.0, -13.0], [-12.0, -3.2]] };
+/* 客人站的地方、老闆站的地方（攤位前後） */
+export const mktFront = k => { const S = MARKET.stalls[k]; return { x: S.x + S.d + 1.05, z: S.z }; };
+export const mktBack = k => { const S = MARKET.stalls[k]; return S.back ? { x: S.x + S.back[0], z: S.z + S.back[1] } : { x: S.x - S.d - 0.55, z: S.z }; }; /* 菜攤後面是一整面木牆，阿土伯站在攤子旁邊才看得到 */
+function buildMarket(S, W) {
+  const jobs = [], M = MARKET, add = (par, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; par.add(m); return m; };
+  W.mkt = { day: [], night: [], bulbs: null };
+  /* 遮雨棚攤位（魚攤／燈籠攤）：自己做的，前面在 local +z */
+  { const F = M.stalls.fish, g = new THREE.Group(); g.position.set(F.x, LAND_Y, F.z); g.rotation.y = M.ry; S.add(g);
+    const W2 = 1.9, D = 0.8, H = 0.74, post = woodD(), top = wood();
+    add(g, new THREE.BoxGeometry(W2, 0.07, D), top, 0, H, 0); add(g, new THREE.BoxGeometry(W2 - 0.1, H - 0.1, 0.05), toon('#c9a77a'), 0, (H - 0.1) / 2 + 0.03, D / 2 - 0.06); /* 檯面＋前面的木板 */
+    [[-1, 1, 2.05], [1, 1, 2.05], [-1, -1, 2.3], [1, -1, 2.3]].forEach(([a, b, h]) => add(g, new THREE.BoxGeometry(0.08, h, 0.08), post, a * (W2 / 2 - 0.04), h / 2, b * (D / 2 - 0.04)));
+    /* 藍白條紋的遮雨棚，前低後高；前緣一排波浪邊 */
+    const aw = new THREE.Group(); aw.position.set(0, 2.18, 0); aw.rotation.x = 0.26; g.add(aw); const n = 7, sw = (W2 + 0.3) / n;
+    for (let i = 0; i < n; i++) { const m = add(aw, new THREE.BoxGeometry(sw, 0.03, D + 0.55), toon(i % 2 ? '#f6f2ea' : '#4f86c6'), -(W2 + 0.3) / 2 + sw * (i + 0.5), 0, 0.1);
+      const sc = add(aw, new THREE.CircleGeometry(sw / 2, 12, Math.PI, Math.PI), m.material, m.position.x, 0.012, 0.1 + (D + 0.55) / 2 + 0.002); sc.rotation.x = -0.26; sc.castShadow = false; } /* 前緣的波浪邊：往下垂的半圓 */
+    /* 白天：三箱魚＋一塊價目板 */
+    const day = new THREE.Group(); g.add(day); W.mkt.day.push(day);
+    [-0.6, 0, 0.6].forEach((x, i) => jobs.push(one(day, 'fish-crate-3c3f7b', x, 0, (i - 1) * 0.08, 0.95, { y: H + 0.035 }).then(o => { if (o) o.rotation.y = Math.PI / 2 + (i - 1) * 0.08; })));
+    add(day, new THREE.BoxGeometry(0.5, 0.32, 0.03), toon('#3a3f46'), 0.62, 1.55, D / 2 + 0.2);
+    /* 晚上：遮雨棚前緣掛三顆紙燈籠、檯面上擺幾盞小燈 */
+    const night = new THREE.Group(); g.add(night); W.mkt.night.push(night); W.mkt.lampMats = [];
+    [-0.62, 0, 0.62].forEach((x, i) => { const lm = new THREE.MeshToonMaterial({ color: i === 1 ? '#f2e2c4' : '#e0503c', emissive: i === 1 ? '#ffd9a0' : '#ff7048', emissiveIntensity: 0 }); W.mkt.lampMats.push(lm);
+      add(night, new THREE.CylinderGeometry(0.004, 0.004, 0.22, 4), toon('#3a2a20'), x, 1.83, D / 2 + 0.36);
+      const L = add(night, new THREE.SphereGeometry(0.17, 14, 10), lm, x, 1.6, D / 2 + 0.36); L.scale.y = 1.2; L.castShadow = false;
+      add(night, new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), toon('#2a2622'), x, 1.81, D / 2 + 0.36); add(night, new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), toon('#2a2622'), x, 1.39, D / 2 + 0.36); });
+    [-0.55, 0.05, 0.55].forEach((x, i) => jobs.push(one(night, i === 1 ? 'andon-floor-lantern-b1b7ea' : 'paper-bag-luminaria-0e8a1a', x, 0, 0, i === 1 ? 0.5 : 0.9, { y: H + 0.035 })));
+    BOXES.push([F.x - F.d, F.z - W2 / 2 - 0.05, F.x + F.d, F.z + W2 / 2 + 0.05]); }
+  /* 菜攤：農家路邊攤＋幾籃蔬果 */
+  { const F = M.stalls.farm; jobs.push(one(S, 'roadside-farm-stand-e218ca', F.x, F.z, M.ry, 1)); BOXES.push([F.x - F.d, F.z - 1.0, F.x + F.d, F.z + 1.0]);
+    const day = new THREE.Group(); S.add(day); W.mkt.day.push(day);
+    [[F.x + 1.25, F.z - 1.05], [F.x + 1.2, F.z + 1.1]].forEach(([x, z], i) => { jobs.push(one(day, 'basket-of-produce-7420cf', x, z, i * 1.3, 0.9)); CIRCLES.push([x, z, 0.22]); }); }
+  /* 屋台：小麥晚上的小吃攤 */
+  { const F = M.stalls.snack; jobs.push(one(S, 'ramen-yatai-stall-53974b', F.x, F.z, M.ry, 1)); BOXES.push([F.x - F.d, F.z - 0.96, F.x + F.d, F.z + 0.96]); }
+  /* 告示牌 */
+  { const G = M.sign, g = new THREE.Group(); g.position.set(G.x, LAND_Y, G.z); g.rotation.y = 0.5; S.add(g);
+    [-0.5, 0.5].forEach(x => add(g, new THREE.BoxGeometry(0.08, 1.45, 0.08), woodD(), x, 0.72, 0));
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 300; const c = cv.getContext('2d');
+    c.fillStyle = '#f3e4c6'; c.fillRect(0, 0, 512, 300); c.strokeStyle = '#8a5a32'; c.lineWidth = 14; c.strokeRect(7, 7, 498, 286);
+    c.fillStyle = '#c0442c'; c.font = 'bold 78px "PingFang TC","Noto Sans TC","Noto Sans CJK TC",sans-serif'; c.textAlign = 'center'; c.fillText('小島市集', 256, 102);
+    c.fillStyle = '#4a3424'; c.font = 'bold 46px "PingFang TC","Noto Sans TC","Noto Sans CJK TC",sans-serif'; c.fillText('早市  6:00 – 12:00', 256, 182); c.fillText('夜市 17:00 – 23:00', 256, 250);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    add(g, new THREE.BoxGeometry(1.2, 0.72, 0.06), woodD(), 0, 1.2, -0.01); const face = add(g, new THREE.PlaneGeometry(1.1, 0.64), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), 0, 1.2, 0.025); face.castShadow = false;
+    const back = face.clone(); back.rotation.y = Math.PI; back.position.z = -0.045; g.add(back);
+    CIRCLES.push([G.x - 0.44, G.z + 0.24, 0.1], [G.x + 0.44, G.z - 0.24, 0.1]); }
+  /* 燈串：兩根燈柱之間，從客人的頭上拉過去；晚上亮 */
+  { const [A, B] = M.poles, hA = 2.7, n = 34, sag = 0.55;
+    [A, B].forEach(([x, z]) => { add(S, new THREE.CylinderGeometry(0.05, 0.065, hA, 8), woodD(), x, LAND_Y + hA / 2, z); CIRCLES.push([x, z, 0.12]); });
+    const pts = []; for (let i = 0; i <= 60; i++) { const t = i / 60; pts.push(new THREE.Vector3(A[0] + (B[0] - A[0]) * t, LAND_Y + hA - 0.05 - sag * 4 * t * (1 - t), A[1] + (B[1] - A[1]) * t)); }
+    S.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#3a2e26' })));
+    const bm = new THREE.MeshBasicMaterial({ color: '#d8d2c2', toneMapped: false }), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.055, 8, 6), bm, n), Mx = new THREE.Matrix4(), cols = ['#ffd27a', '#ff9a7a', '#fff1c4', '#9fd8ff', '#ffb0d0'];
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; Mx.makeTranslation(A[0] + (B[0] - A[0]) * t, LAND_Y + hA - 0.14 - sag * 4 * t * (1 - t), A[1] + (B[1] - A[1]) * t); bulbs.setMatrixAt(i, Mx); bulbs.setColorAt(i, new THREE.Color(cols[i % cols.length])); }
+    S.add(bulbs); W.mkt.bulbs = bulbs; W.mkt.bulbMat = bm; }
+  /* 夜市的暖光：一盞一直都在的點光源，白天關掉（燈的數量不變，不會讓材質重編） */
+  W.mkt.light = new THREE.PointLight('#ffc89a', 0, 10, 2); W.mkt.light.position.set(-13.2, LAND_Y + 2.4, -8); S.add(W.mkt.light);
+  return Promise.all(jobs);
+}
+/* 市集白天／晚上換擺設、燈串亮不亮 */
+export function tickMarket(W, tod, night) { const m = W?.mkt; if (!m) return; const eve = tod >= 15 || tod < 4;
+  m.day.forEach(g => { g.visible = !eve; }); m.night.forEach(g => { g.visible = eve; });
+  const on = night && tod >= 17 && tod < 23.5; if (m.on === on) return; m.on = on;
+  m.bulbMat.color.set(on ? '#ffffff' : '#7d7869'); m.lampMats.forEach(l => { l.emissiveIntensity = on ? 1.2 : 0; }); m.light.intensity = on ? 3.2 : 0; }
 export function tickBali(W, t, night) { (W?.torches || []).forEach((f, i) => { f.visible = night; if (night) { const k = 1 + Math.sin(t * 13 + i * 2) * 0.12 + Math.sin(t * 7.3 + i) * 0.08; f.scale.set(k, k * 1.3, k); } }); }
 /* ---------- 小生物：白天花叢邊有蝴蝶、蜜蜂；晚上池塘和草地有螢火蟲 ---------- */
 export function buildCritters(S, W) {
@@ -622,7 +686,7 @@ export async function buildIsland(S) {
   W.yoga = buildYoga(S); window.__yoga = W.yoga;
   CIRCLES.push([DOGHOUSE.x, DOGHOUSE.z, 0.62]); /* 人不會穿過狗屋（狗狗自己可以走進去） */
   const dogHouseJob = one(S, 'backyard-doghouse-50a492', DOGHOUSE.x, DOGHOUSE.z, DOGHOUSE.ry, 1).then(o => { W.doghouse = o; });
-  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), reefJob = buildReef(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W), fairJob = buildFair(S, W); buildCritters(S, W);
+  const baliJob = buildBali(S, W), beachJob = buildBeach(S, W), chapelJob = buildChapel(S, W), reefJob = buildReef(S, W), farmJob = buildFarm(S, W), ranchJob = buildRanch(S, W), villageJob = buildVillage(S, W), fairJob = buildFair(S, W), marketJob = buildMarket(S, W); buildCritters(S, W);
   W.water = makeWater(); S.add(W.water); W.surf = makeSurf(); S.add(W.surf);
   W.sky = makeSky(); S.add(W.sky.g); const starJob = buildStarDome(W);
   W.hemi = new THREE.HemisphereLight('#dff2ff', '#a89a70', 1); S.add(W.hemi);
@@ -703,7 +767,7 @@ export async function buildIsland(S) {
     ...[[DOCK.x1 - 0.6, 1.0], [30 + DDX, -0.8], shr(-14, 24)].map(([x, z]) => animal(S, 'gull', x, z, { s: 1.2, roam: 1.5, speed: 0.3 })),
     ...[[40 + DDX, 4], [38 + DDX, -4], [44 + DDX, 2], [42 + DDX, -6]].map(([x, z]) => animal(S, 'fish', x, z, { s: 0.7, roam: 4, speed: 0.8, swim: true, y: -0.5 })),
   ];
-  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, reefJob, farmJob, ranchJob, villageJob, fairJob, dogHouseJob, starJob]);
+  await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, reefJob, farmJob, ranchJob, villageJob, fairJob, marketJob, dogHouseJob, starJob]);
   solidify(S); /* 照模型真正的形狀補碰撞（攤車、馬廄、吊床、長椅…），人和狗都不會穿過去 */
   await buildPaths(S, W); /* 房子、樹都放好了，才算小路 */
   // 狗一開始待在家附近，main.js 會設定 follow

@@ -7,7 +7,7 @@ import { Avatar } from './char.js';
 import { standH, walkable, shoreR, DOCK, HILL, YOGA } from './terrain.js';
 import { umbrellaItem } from './weather.js';
 import { load, cloneModel } from './models.js';
-import { CIRCLES, BOXES, blocked, VILLAGE, doorOf, SPOTS, FARM, CHAPEL, BEACH } from './world.js';
+import { CIRCLES, BOXES, blocked, VILLAGE, doorOf, SPOTS, FARM, CHAPEL, BEACH, mktBack } from './world.js';
 
 const TAU = Math.PI * 2;
 const SPEED = 1.7; /* 居民走路慢慢的（玩家走路 3 m/s） */
@@ -90,6 +90,8 @@ function places() {
     yoga: [P(YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2, YOGA.a + Math.PI / 2, 'stand', 'fold')],
     picnic: [P(SPOTS.picnic.x + 3.2, SPOTS.picnic.z + 1.2, -2, 'floor', 'sittalk'), P(SPOTS.picnic.x + 2.8, SPOTS.picnic.z - 2.4, -1, 'stand', null)],
     pond: [P(-6.4, 1.2, Math.PI / 2, 'stand', 'fold')],
+    /* 市集：站在攤位後面、面向客人（+x） */
+    ...Object.fromEntries([['mktFish', 'fish'], ['mktFarm', 'farm'], ['mktSnack', 'snack'], ['mktLamp', 'fish']].map(([k, st]) => { const b = mktBack(st); return [k, [P(b.x, b.z, Math.PI / 2, 'stand', 'talk'), P(b.x, b.z + 0.35, Math.PI / 2 + 0.2, 'stand', 'interact')]]; })),
     mailRound: [...Object.keys(VILLAGE).map(id => { const p = doorOf(VILLAGE[id], 2.2); return P(p.x, p.z, p.ry + Math.PI, 'stand', 'interact', 'letter'); }), P(SPOTS.mailbox.x + 1.1, SPOTS.mailbox.z + 0.6, face(SPOTS.mailbox.x + 1.1, SPOTS.mailbox.z + 0.6, SPOTS.mailbox.x, SPOTS.mailbox.z), 'stand', 'interact', 'letter')],
     home: id => ({ door: [d(id).x, d(id).z], in: [dIn(id).x, dIn(id).z] }),
   };
@@ -101,17 +103,17 @@ function fixPlaces(PL) { for (const v of Object.values(PL)) if (Array.isArray(v)
 /* sched：[幾點, 地點, 說明]；'home' = 回家（走進門）；enter = 走進某棟建築 */
 export const NPCS = [
   { id: 'hai', name: '阿海', icon: '🎣', job: '漁夫', home: 'hai', look: { gender: 'm', hair: 0, hairColor: 1, skin: 3, outfit: 14, glasses: 0, head: 0, eye: 1, mouth: 2, cheek: 0, acc: 0, hat: 2, neck: 0, ear: 0 },
-    sched: [[5, 'dock', '在碼頭釣魚'], [10, 'shopBuy', '去麵包店送魚'], [11.2, 'nets', '在家門口補漁網'], [12, 'home', '回家吃午飯'], [14, 'nets', '在家門口補漁網'], [16.5, 'dock', '在碼頭等黃昏的魚'], [19, 'campfire', '在營火邊聊天'], [21, 'home', '回家睡覺了']],
-    lines: { dock: ['今天的海很平，魚應該會上鉤。', '噓——魚在看餌了。', '釣魚要有耐心，跟談戀愛一樣。'], nets: ['網子破了要馬上補，不然魚會跑掉。', '海風吹久了，手會變得很粗。'], campfire: ['以前我年輕的時候，也帶女朋友來這裡看星星。', '烤魚最好吃的就是魚皮。'], shopBuy: ['小麥的麵包配我的魚湯，最對味。'], any: ['今天天氣不錯吧？', '要釣魚的話，碼頭最尾端最好釣。'] } },
+    sched: [[5, 'dock', '在碼頭釣魚'], [6, 'mktFish', '在早市賣魚'], [12, 'home', '回家吃午飯'], [14, 'nets', '在家門口補漁網'], [16.5, 'dock', '在碼頭等黃昏的魚'], [19, 'campfire', '在營火邊聊天'], [21, 'home', '回家睡覺了']],
+    lines: { dock: ['今天的海很平，魚應該會上鉤。', '噓——魚在看餌了。', '釣魚要有耐心，跟談戀愛一樣。'], mktFish: ['今天早上的魚最新鮮，來看看！', '釣到的魚吃不完，可以拿來賣給我。'], nets: ['網子破了要馬上補，不然魚會跑掉。', '海風吹久了，手會變得很粗。'], campfire: ['以前我年輕的時候，也帶女朋友來這裡看星星。', '烤魚最好吃的就是魚皮。'], shopBuy: ['小麥的麵包配我的魚湯，最對味。'], any: ['今天天氣不錯吧？', '要釣魚的話，碼頭最尾端最好釣。'] } },
   { id: 'mai', name: '小麥', icon: '🥐', job: '麵包店老闆', home: 'mai', look: { gender: 'f', hair: 3, hairColor: 3, skin: 0, outfit: 26, glasses: 0, head: 0, eye: 2, mouth: 1, cheek: 1, acc: 0, hat: 0, neck: 0, ear: 1 },
-    sched: [[6, 'shopFront', '在麵包店顧店'], [13, 'home', '午休中'], [14, 'field', '去田裡看小麥'], [15.5, 'shopFront', '在麵包店顧店'], [19, 'beachWalk', '在海邊散步'], [21, 'home', '回家睡覺了']],
-    lines: { shopFront: ['剛出爐的可頌，還熱熱的喔！', '今天的蜂蜜吐司賣得特別好。', '早起烤麵包，整間店都香香的。'], field: ['阿土伯種的小麥，今年長得好漂亮。'], beachWalk: ['收店之後來海邊吹吹風，最舒服了。', '你們兩個走在沙灘上，好像電影喔。'], any: ['肚子餓的話來店裡坐坐！'] } },
+    sched: [[6, 'shopFront', '在麵包店顧店'], [13, 'home', '午休中'], [14, 'field', '去田裡看小麥'], [15.5, 'shopFront', '在麵包店顧店'], [17, 'mktSnack', '在夜市擺小吃攤'], [23, 'home', '回家睡覺了']],
+    lines: { shopFront: ['剛出爐的可頌，還熱熱的喔！', '今天的蜂蜜吐司賣得特別好。', '早起烤麵包，整間店都香香的。'], field: ['阿土伯種的小麥，今年長得好漂亮。'], mktSnack: ['雞蛋糕剛出爐，要不要來一份？', '兩個人分一杯珍奶最甜了！'], beachWalk: ['收店之後來海邊吹吹風，最舒服了。', '你們兩個走在沙灘上，好像電影喔。'], any: ['肚子餓的話來店裡坐坐！'] } },
   { id: 'tu', name: '阿土伯', icon: '🌾', job: '農夫', home: 'tu', look: { gender: 'm', hair: 0, hairColor: 10, skin: 2, outfit: 27, glasses: 0, head: 0, eye: 3, mouth: 0, cheek: 0, acc: 0, hat: 3, neck: 0, ear: 0 },
-    sched: [[5.5, 'field', '在田裡忙'], [11, 'home', '回家吃午飯'], [13, 'pasture', '去牧場餵動物'], [15.5, 'well', '在水井打水'], [16.5, 'field', '在田裡忙'], [18, 'campfire', '在營火邊休息'], [20, 'home', '回家睡覺了']],
-    lines: { field: ['草莓再過幾天就可以採了。', '種田啊，就是每天看天吃飯。', '土要鬆，菜才會甜。'], pasture: ['小羊今天特別愛撒嬌。', '牛吃飽了就會趴下來曬太陽。'], well: ['這口井的水，夏天冰冰涼涼的。'], campfire: ['年輕人，要好好珍惜身邊的人啊。'], any: ['早啊！', '有空來田裡幫忙採收，分你們一些。'] } },
+    sched: [[5.5, 'field', '在田裡忙'], [6, 'mktFarm', '在早市賣菜'], [12, 'home', '回家吃午飯'], [13, 'pasture', '去牧場餵動物'], [15.5, 'well', '在水井打水'], [16.5, 'field', '在田裡忙'], [18, 'campfire', '在營火邊休息'], [20, 'home', '回家睡覺了']],
+    lines: { field: ['草莓再過幾天就可以採了。', '種田啊，就是每天看天吃飯。', '土要鬆，菜才會甜。'], mktFarm: ['剛摘的，還帶著露水喔。', '自己種的菜吃不完，拿來我這裡換點零錢。'], pasture: ['小羊今天特別愛撒嬌。', '牛吃飽了就會趴下來曬太陽。'], well: ['這口井的水，夏天冰冰涼涼的。'], campfire: ['年輕人，要好好珍惜身邊的人啊。'], any: ['早啊！', '有空來田裡幫忙採收，分你們一些。'] } },
   { id: 'deng', name: '燈婆婆', icon: '🏮', job: '燈塔守護人', home: 'deng', look: { gender: 'f', hair: 4, hairColor: 10, skin: 1, outfit: 21, glasses: 1, head: 0, eye: 0, mouth: 1, cheek: 1, acc: 0, hat: 0, neck: 1, ear: 1 },
-    sched: [[6, 'garden', '在家門口澆花'], [9, 'chapel', '去小教堂走走'], [11, 'home', '回家午睡'], [14, 'sakura', '在櫻花樹下乘涼'], [16, 'shopBuy', '去麵包店買麵包'], [17.4, 'lighthouse', '去燈塔點燈'], [23, 'home', '回家睡覺了']],
-    lines: { garden: ['花跟人一樣，每天跟它說說話就會開得好。', '這些繡球花是我先生以前種的。'], chapel: ['小教堂的鐘聲，整座島都聽得到喔。', '在這裡許的願望都會實現的。'], sakura: ['櫻花開的時候，整條路都是粉紅色的。'], shopBuy: ['小麥的紅豆麵包，我每天都要買一個。'], lighthouse: ['天黑了，要幫船點燈囉。'], any: ['你們兩個感情真好，看了心裡暖暖的。', '晚上燈塔亮起來的時候，記得抬頭看看。'] } },
+    sched: [[6, 'garden', '在家門口澆花'], [9, 'chapel', '去小教堂走走'], [11, 'home', '回家午睡'], [14, 'sakura', '在櫻花樹下乘涼'], [16, 'shopBuy', '去麵包店買麵包'], [17.4, 'lighthouse', '去燈塔點燈'], [18.2, 'mktLamp', '在夜市賣燈籠'], [23, 'home', '回家睡覺了']],
+    lines: { garden: ['花跟人一樣，每天跟它說說話就會開得好。', '這些繡球花是我先生以前種的。'], chapel: ['小教堂的鐘聲，整座島都聽得到喔。', '在這裡許的願望都會實現的。'], sakura: ['櫻花開的時候，整條路都是粉紅色的。'], shopBuy: ['小麥的紅豆麵包，我每天都要買一個。'], lighthouse: ['天黑了，要幫船點燈囉。'], mktLamp: ['每一盞燈籠都是我親手糊的。', '掛一盞在家門口，晚上回家就不會黑漆漆的。'], any: ['你們兩個感情真好，看了心裡暖暖的。', '晚上燈塔亮起來的時候，記得抬頭看看。'] } },
   { id: 'lan', name: '小藍', icon: '🎨', job: '畫家', home: 'lan', look: { gender: 'm', hair: 8, hairColor: 4, skin: 0, outfit: 19, glasses: 2, head: 0, eye: 4, mouth: 3, cheek: 0, acc: 0, hat: 5, neck: 6, ear: 0 },
     sched: [[8, 'paintChapel', '在小教堂旁畫畫'], [11, 'shopBuy', '去麵包店買午餐'], [12, 'home', '在家整理畫'], [14, 'paintBeach', '在海邊畫畫'], [16.8, 'sunset', '在畫夕陽'], [19, 'campfire', '在營火邊彈琴聊天'], [21.5, 'home', '回家睡覺了']],
     lines: { paintChapel: ['藍色的圓頂配上白牆，怎麼畫都畫不膩。', '光線一直在變，要畫快一點。'], paintBeach: ['海的顏色每個小時都不一樣。', '可以把你們兩個畫進去嗎？站在那邊就好！'], sunset: ['今天的夕陽是橘子汽水的顏色。', '最美的不是夕陽，是一起看夕陽的人。'], campfire: ['營火的光，是全世界最溫柔的顏色。'], any: ['靈感來了擋都擋不住。'] } },

@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
-import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
+import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
@@ -742,6 +742,9 @@ SP.push(
 );
 /* 島上的居民：走近會出現名字，按「聊天」可以跟他說話 */
 const npcBy = id => npcList().find(c => c.def.id === id);
+/* 小島市集的攤位：有人顧攤才出現名字；告示牌一直都在 */
+[['mkt_awn', 'fish'], ['mkt_farm', 'farm'], ['mkt_snack', 'snack']].forEach(([id, stall]) => { const f = mktFront(stall); SP.push({ id, sc: 'out', x: f.x, z: f.z, r: 1.5, icon: '🛒', name: '攤位', dyn: () => { const k = stallNow(stall); return k ? [MKT[k].icon, MKT[k].name] : ['🛒', '攤位']; }, hide: () => !stallNow(stall), run: () => { const k = stallNow(stall); if (k) openStall(k); } }); });
+SP.push({ id: 'mkt_sign', sc: 'out', x: MARKET.sign.x + 0.9, z: MARKET.sign.z + 0.9, r: 1.4, icon: '🪧', name: '小島市集', run: () => openMarketSign() });
 NPCS.forEach(d => SP.push({ id: 'npc_' + d.id, sc: 'out', x: 999, z: 999, r: 1.9, icon: d.icon, name: d.name, npc: d.id, dyn: () => [d.icon, d.name + npcBadge(d.id)], run: () => openNpc(d.id), pos: () => { const c = npcBy(d.id); return c?.vis ? c : { x: 999, z: 999 }; }, hide: () => !npcBy(d.id)?.vis }));
 SP.forEach(s => {
   s.r = s.r || 2.2;
@@ -2038,7 +2041,8 @@ function mergeNpc(a, b) { /* 兩支手機的島民進度合併：好感度取大
   const ra = a.req || {}, rb = b.req || {}, day = Math.max(ra.day || 0, rb.day || 0), la = ra.day === day ? ra.list || {} : {}, lb = rb.day === day ? rb.list || {} : {}, list = {};
   for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) { const x = la[k] || {}, y = lb[k] || {}; list[k] = { k: x.k || y.k, n: Math.max(x.n || 0, y.n || 0), done: x.done || y.done ? 1 : 0, seen: x.seen || y.seen ? 1 : 0 }; }
   const gift = { ...(a.gift || {}) }; for (const [k, v] of Object.entries(b.gift || {})) gift[k] = Math.max(gift[k] || 0, v || 0); /* 已經收過第幾級的禮物：取大的，不會重複送 */
-  return { aff, req: { day, list }, gift };
+  const mkt = { ...(a.mkt || {}) }; for (const [k, v] of Object.entries(b.mkt || {})) mkt[k] = Math.max(mkt[k] || 0, v || 0); /* 市集：今天跟誰買賣過了 */
+  return { aff, req: { day, list }, gift, mkt };
 }
 function applySave(keys, first) {
   const qaBefore = keys.qa || (first && st.qa) ? JSON.parse(JSON.stringify(st.qa || {})) : null;
@@ -2770,6 +2774,58 @@ function addAff(id, n) {
     setTimeout(() => { toast(`${d.icon} 跟${d.name}變成「${AFF_LV[lv1][1]}」了！${AFF_GIFT[id] ? `${d.name}準備了禮物，去找他吧 🎁` : ''}`, 4800, AFF_GIFT[id] ? () => goNpc(id) : undefined); addCoins(coins, `${d.name}送你們的見面禮`); const c = npcBy(id); if (c?.vis) burst('heart', new THREE.Vector3(c.x, standH(c.x, c.z) + 2, c.z), 8); }, 1200); }
   save();
 }
+/* ---------- 小島市集：早市（阿海的魚攤、阿土伯的菜攤）、夜市（小麥的小吃、燈婆婆的燈籠）。居民真的走來顧攤才開
+   take：攤位跟你們收購的價錢；sell：攤位賣給你們的價錢。越熟越便宜（朋友 9 折、好朋友以上 8 折），賣東西也多給一點 ---------- */
+const MKT = {
+  fish: { npc: 'hai', place: 'mktFish', stall: 'fish', icon: '🐟', name: '阿海的魚攤', when: '早市', take: { 小丑魚: 8, 藍色倒吊: 8, 黃金鯛: 15, 小章魚: 12, 鮪魚: 30, 夜光魷魚: 15, 櫻花蝦: 6, 飛魚: 12, 秋刀魚: 12, 寒鰤: 25 }, sell: { 鮪魚: 45, 小章魚: 22 } },
+  farm: { npc: 'tu', place: 'mktFarm', stall: 'farm', icon: '🥬', name: '阿土伯的菜攤', when: '早市', take: { 草莓: 3, 番茄: 4, 南瓜: 22, 雞蛋: 4, 牛奶: 5, 檸檬: 5 }, sell: { 雞蛋: 8, 牛奶: 10, 檸檬: 10, 番茄: 8, 草莓: 6 } },
+  snack: { npc: 'mai', place: 'mktSnack', stall: 'snack', icon: '🍢', name: '小麥的夜市小吃', when: '夜市', snacks: [['雞蛋糕', '🧁', 12, '外酥內軟，剛出爐的'], ['烤玉米', '🌽', 15, '刷了醬油跟奶油'], ['珍珠奶茶', '🧋', 18, '兩根吸管，一起喝'], ['地瓜球', '🍠', 10, '一顆一顆餵對方吃']] },
+  lamp: { npc: 'deng', place: 'mktLamp', stall: 'fish', icon: '🏮', name: '燈婆婆的燈籠攤', when: '夜市', decor: ['andon-floor-lantern-b1b7ea', 'paper-bag-luminaria-0e8a1a', 'camping-lantern-21d14b', 'table-candle-lantern-a7b5af', 'festoon-light-run-45629f', 'globe-lamp-346cb6'] },
+};
+const MKT_HOURS = { 早市: [6, 12], 夜市: [17, 23] };
+/* 這個攤位現在誰在顧：老闆走到攤位後面才算開（走在路上的時候還沒開） */
+function stallNow(stall) { for (const [k, m] of Object.entries(MKT)) { if (m.stall !== stall) continue; const c = npcBy(m.npc); if (!c?.vis || npcKey(c) !== m.place) continue; const b = mktBack(stall); if (Math.hypot(c.x - b.x, c.z - b.z) < 1.2) return k; } return null; }
+const mktLv = id => MP.role === 'g' ? 0 : affLevel(npcSt().aff[id] || 0);
+const mktOff = id => { const lv = mktLv(id); return lv >= 3 ? 0.8 : lv >= 2 ? 0.9 : 1; }; /* 買東西打幾折 */
+const mktUp = id => { const lv = mktLv(id); return lv >= 3 ? 1.2 : lv >= 2 ? 1.1 : 1; }; /* 賣東西多給多少 */
+/* 今天的高價收購：從「沒有攤位在賣」的東西裡選一樣（不會買低賣高賺差價） */
+function mktHot() { const sold = new Set(Object.values(MKT).flatMap(m => Object.keys(m.sell || {}))), now = k => { const f = FISH.find(x => x[0] === k); return !f?.[6] || f[6] === 'night' || seasonOf(st.day).k === f[6]; }; /* 只選現在釣得到的魚（季節限定的魚只在當季） */
+  const all = Object.values(MKT).flatMap(m => Object.keys(m.take || {})).filter(k => !sold.has(k) && now(k)); return all[dayHash(st.day * 7 + 3) % all.length]; }
+function takePrice(m, k) { const sold = Object.values(MKT).map(x => x.sell?.[k]).filter(Boolean), cap = sold.length ? Math.floor(Math.min(...sold) * 0.8) - 1 : 1e9;
+  return Math.max(1, Math.min(cap, Math.round(m.take[k] * (k === mktHot() ? 2 : 1) * mktUp(m.npc)))); }
+const sellPrice = (m, p) => Math.max(1, Math.ceil(p * mktOff(m.npc)));
+/* 每天第一次跟某個老闆買賣：好感度 +3 */
+function mktTraded(m) { if (MP.role === 'g') return; const N = npcSt(); N.mkt ||= {}; if (N.mkt[m.npc] !== st.day) { N.mkt[m.npc] = st.day; addAff(m.npc, 3); } save(); }
+function mktSay(k, text) { const c = npcBy(MKT[k].npc); if (!c) return; const p = me(); npcFace(c, p.x, p.z, 5); showSay(c, text); }
+function openStall(k) {
+  const m = MKT[k], c = npcBy(m.npc), d = npcDef(m.npc), p = me(), guest = MP.role === 'g'; if (!c) return; npcFace(c, p.x, p.z, 8); sfx('click');
+  const off = mktOff(m.npc), lv = mktLv(m.npc), P = st.pantry || {}, coins = st.coins || 0, hot = mktHot();
+  const tag = off < 1 ? `<p class="mkt-tag">💛 ${AFF_LV[lv][1]}價：買東西 ${Math.round(off * 10)} 折，賣東西多給 ${Math.round((mktUp(m.npc) - 1) * 100)}%</p>` : `<p class="mkt-tag muted">跟${d.name}變成「朋友」以後，買東西打 9 折</p>`;
+  const row = (left, right) => `<div class="mkt-row"><span class="l">${left}</span><span class="r">${right}</span></div>`;
+  let html = `<p class="muted">${esc(d.name)}：「${esc(pick(d.lines[m.place] || d.lines.any))}」</p>${guest ? '' : tag}`;
+  if (m.take) { const keys = Object.keys(m.take), have = keys.filter(f => (P[f] || 0) > 0 || f === hot), rest = keys.filter(f => !have.includes(f)); /* 冰箱裡有的排前面；沒有的縮成一行價目 */
+    const rows = have.map(f => { const n = P[f] || 0, pr = takePrice(m, f);
+      return row(`${FOOD_ICON[f] || '🍽️'} ${f}${f === hot ? ' <i class="hot">今天高價</i>' : ''}<small>冰箱有 ${n}</small>`, `<b>🪙${pr}</b><button type="button" class="chip" data-sell="${f}" ${n && !guest ? '' : 'disabled'}>賣 1</button><button type="button" class="chip" data-sellall="${f}" ${n > 1 && !guest ? '' : 'disabled'}>全賣</button>`); }).join('');
+    html += `<h4>🧺 ${esc(d.name)}收購</h4>${rows}${rest.length ? `<p class="muted small mkt-rest">也收：${rest.map(f => `${FOOD_ICON[f] || ''}${f} 🪙${takePrice(m, f)}`).join('、')}</p>` : ''}${!have.length ? '<p class="muted small">冰箱裡還沒有可以賣的東西</p>' : ''}`; }
+  if (m.sell) html += `<h4>🛒 ${esc(d.name)}在賣</h4>` + Object.entries(m.sell).map(([f, pr0]) => { const pr = sellPrice(m, pr0); return row(`${FOOD_ICON[f] || '🍽️'} ${f}<small>${pr < pr0 ? `<s>🪙${pr0}</s> ` : ''}冰箱有 ${P[f] || 0}</small>`, `<button type="button" class="chip buy" data-buyf="${f}" ${coins >= pr && !guest ? '' : 'disabled'}>買 🪙${pr}</button>`); }).join('');
+  if (m.snacks) { const two = duo(), full = fullOn(); html += `<h4>🍢 今晚的小吃${two ? '（兩個人一起吃）' : ''}</h4>` + m.snacks.map(([n, ic, pr0, say], i) => { const pr = sellPrice(m, pr0) * (two ? 2 : 1); return row(`${ic} ${n}<small>${esc(say)}</small>`, `<button type="button" class="chip buy" data-snack="${i}" ${coins >= pr && !guest ? '' : 'disabled'}>${two ? '買兩份' : '買一份'} 🪙${pr}</button>`); }).join('') + `<p class="muted small">吃了會飽 1 小時：魚上鉤快、菜園長得快${full ? '（你們現在已經很飽了，吃了會延長）' : ''}</p>`; }
+  if (m.decor) html += `<h4>🏮 夜市價（比商店便宜一成）</h4>` + m.decor.map(id => { const D = DECOR.find(x => x[0] === id); if (!D) return ''; const pr = sellPrice(m, Math.round(D[2] * 0.9)); return row(`<img class="th" src="models/thumbs/${id}.webp" alt="" onerror="this.style.visibility='hidden'">${esc(D[1])}<small><s>🪙${D[2]}</s>${st.inv?.[id] ? ` · 包包裡有 ${st.inv[id]}` : ''}</small>`, `<button type="button" class="chip buy" data-buyd="${id}" ${coins >= pr && !guest ? '' : 'disabled'}>買 🪙${pr}</button>`); }).join('');
+  html += `<div class="row"><button type="button" class="ghost" value="close">逛完了</button></div>`;
+  openDlg(`${m.icon} ${m.name}`, html); const B = $('#dlg-body');
+  const sell = (f, n) => { const have = (st.pantry || {})[f] || 0; n = Math.min(n, have); if (!n) return; const pr = takePrice(m, f); st.pantry[f] = have - n; mktTraded(m); st.coins = (st.coins || 0) + pr * n; flyTo('🪙', '#coin-chip', Math.ceil(pr * n / 8) + 2); sfx('coin'); save(); updateChips(); toast(`賣了${f}×${n}　+${pr * n} 🪙`); /* 市集的收入不吃「金色時光」加倍，不然可以買低賣高 */ c.av.emote('agree', 1.4); mktSay(k, n > 1 ? `${n} 個${f}，我全收了！` : pick(['謝謝，我收下了！', '品質真好！', '下次再拿來喔～'])); openStall(k); };
+  B.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => sell(b.dataset.sell, 1));
+  B.querySelectorAll('[data-sellall]').forEach(b => b.onclick = () => sell(b.dataset.sellall, 99));
+  B.querySelectorAll('[data-buyf]').forEach(b => b.onclick = () => { const f = b.dataset.buyf, pr = sellPrice(m, m.sell[f]); if ((st.coins || 0) < pr) return; st.coins -= pr; addFood(f, 1); mktTraded(m); updateChips(); sfx('pop'); c.av.emote('agree', 1.4); mktSay(k, `${f}給你們，回家煮好吃的！`); openStall(k); });
+  B.querySelectorAll('[data-buyd]').forEach(b => b.onclick = () => { const id = b.dataset.buyd, D = DECOR.find(x => x[0] === id), pr = sellPrice(m, Math.round(D[2] * 0.9)); if ((st.coins || 0) < pr) return; st.coins -= pr; st.inv ||= {}; st.inv[id] = (st.inv[id] || 0) + 1; mktTraded(m); updateChips(); save(); sfx('chime'); c.av.emote('agree', 1.4); mktSay(k, `「${D[1]}」包好了，小心拿喔。`); toast(`🏮 買了「${D[1]}」，放進裝潢的包包裡了`, 3800, () => openShop()); openStall(k); });
+  B.querySelectorAll('[data-snack]').forEach(b => b.onclick = () => { const [n, ic] = m.snacks[+b.dataset.snack], two = duo(), pr = sellPrice(m, m.snacks[+b.dataset.snack][2]) * (two ? 2 : 1); if ((st.coins || 0) < pr) return;
+    st.coins -= pr; mktTraded(m); $('#dlg').close(); sfx('pop'); me().av.emote('eat', 2.4); if (two) { you().av.emote('eat', 2.4); addLove(2, `在夜市一起吃了${n}`, 'mktSnack'); }
+    burst('heart', two ? midPos(1.3) : headPos(me(), 1.3), two ? 6 : 3, 0.35); mktSay(k, pick(['慢慢吃，小心燙喔！', '好吃再來喔～', '你們吃東西的樣子好幸福。'])); toast(`${ic} ${two ? '兩個人一起' : ''}吃了${n}！`, 2600); setTimeout(eatFull, 2700); });
+}
+function openMarketSign() {
+  sfx('click'); const h = st.tod, hot = mktHot(), open = ['fish', 'farm', 'snack'].map(stallNow).filter(Boolean);
+  const now = open.length ? `<p>現在開著：${open.map(k => `${MKT[k].icon} ${MKT[k].name}`).join('、')}</p>` : `<p>現在${h >= 12 && h < 17 ? '是中午休息時間，' : h >= 23 || h < 6 ? '大家都回家睡覺了，' : '老闆們還在路上，'}${h < 6 || h >= 23 ? '早上 6 點' : h < 12 ? '一下就' : '傍晚 5 點'}開。</p>`;
+  openDlg('🪧 小島市集', `${now}<div class="mkt-row"><span class="l">🌅 早市 6:00 – 12:00<small>🐟 阿海的魚攤・🥬 阿土伯的菜攤：收購漁獲和農產，也賣做菜的材料</small></span></div><div class="mkt-row"><span class="l">🏮 夜市 17:00 – 23:00<small>🍢 小麥的小吃・🏮 燈婆婆的燈籠：一起吃宵夜，買燈籠回家掛</small></span></div><p class="mkt-tag">🔥 今天高價收購：${FOOD_ICON[hot] || ''} ${hot}（兩倍價）</p><p class="muted small">跟老闆越熟越便宜：朋友 9 折、好朋友以上 8 折。島上時間跟台灣時間一樣。</p><div class="row"><button type="button" class="primary" value="close">知道了</button></div>`);
+}
 /* 走去找某個居民（他在家就告訴你） */
 function goNpc(id) {
   const c = npcBy(id), d = npcDef(id), s = SP.find(x => x.id === 'npc_' + id); if ($('#dlg').open) $('#dlg').close();
@@ -2898,7 +2954,7 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta()); T += dt;
   if (!W) return;
   // 時間：一小時 = 36 秒
-  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); tickWaiters(dt); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
+  syncClock(); /* 島上時間＝台灣時間 */ tickFestival(dt); tickBall(dt); tickYoga(W, performance.now() / 1000); tickBali(W, performance.now() / 1000, isNight()); tickMarket(W, st.tod, isNight()); tickPaths(W, isNight()); tickFair(Date.now() / 1000); tickWaiters(dt); if (WX?.st) W.starClear = Math.max(0, 1 - Math.max(WX.st.rain, WX.st.snow, WX.st.cloud * 0.55)); tickNPCs(dt, { day: st.day, tod: st.tod, cam, others: npcOthers(), rain: WX?.st && WX.st.rain > 0.3, show: scene === 'out' }); tickNpcTalk(dt); tickStarLabels(); tickChapel(W, performance.now() / 1000, dt); if (scene === 'out') tickCritters(W, performance.now() / 1000, dt, st.tod, WX.st.rain > 0.3 || WX.st.snow > 0.3); tickSanta(dt); if (W && SEASON.on !== xmasSeason()) drawSeason(); tickSurprise(dt); tickSurNight(dt); tickMini(dt); tickRare(dt);
   const k = setTimeOfDay(W, OUT, preview.on ? 17.6 : act?.tod ?? st.tod, cam.position);
   if (ANIME) { W.hemi.color.lerp(_animeSky.set('#b9c4ff'), 0.45); W.hemi.groundColor.lerp(_animeGround.set('#e8b48a'), 0.4); W.hemi.intensity *= 1.06; W.sunL.color.lerp(_animeSun.set('#ffdcae'), 0.35); W.sunL.intensity *= 0.92; } /* 動畫風：陰影偏藍紫、陽光偏暖 */ /* act.tod：看夕陽時的夕陽預覽 */
   { const pp = me().av.root.position, gx = Math.round(pp.x / 3) * 3, gz = Math.round(pp.z / 3) * 3; W.sunL.target.position.set(gx, 0, gz); W.sunL.position.x += gx; W.sunL.position.z += gz; } /* 影子框跟著玩家 */

@@ -622,3 +622,17 @@ body.dressing #hud, body.dressing #labels { opacity: 0; pointer-events: none; tr
 #go-now:not([hidden]) { animation: popIn .3s var(--spring) both; }
 #go-now b { color: var(--rose); }
 .npc-next { margin: -4px 0 10px; font-size: .86em; }
+/* 小島市集 */
+#dlg-body h4 { margin: 14px 0 6px; font-size: .95em; }
+.mkt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(120, 90, 60, .12); }
+.mkt-row .l { display: flex; flex-direction: column; min-width: 0; }
+.mkt-row .l small { opacity: .65; font-size: .8em; margin-top: 2px; }
+.mkt-row .r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mkt-row .r b { min-width: 3em; text-align: right; }
+.mkt-row .chip { padding: 6px 10px; font-size: .85em; }
+.mkt-row .chip[disabled] { opacity: .4; }
+.mkt-row i.hot { font-style: normal; font-size: .72em; color: #fff; background: var(--rose, #e86a6a); border-radius: 8px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+.mkt-tag { margin: 4px 0 6px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 196, 120, .18); font-size: .88em; }
+.mkt-tag.muted { background: none; padding: 0; }
+.mkt-row .l .th { width: 40px; height: 40px; object-fit: contain; margin-bottom: 2px; }
+.mkt-rest { margin: 6px 0 0; line-height: 1.7; }

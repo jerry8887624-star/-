@@ -40,7 +40,8 @@ function mergeNpc(a, b) { /* 兩支手機的島民進度合併：好感度取大
   const ra = a.req || {}, rb = b.req || {}, day = Math.max(ra.day || 0, rb.day || 0), la = ra.day === day ? ra.list || {} : {}, lb = rb.day === day ? rb.list || {} : {}, list = {};
   for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) { const x = la[k] || {}, y = lb[k] || {}; list[k] = { k: x.k || y.k, n: Math.max(x.n || 0, y.n || 0), done: x.done || y.done ? 1 : 0, seen: x.seen || y.seen ? 1 : 0 }; }
   const gift = { ...(a.gift || {}) }; for (const [k, v] of Object.entries(b.gift || {})) gift[k] = Math.max(gift[k] || 0, v || 0); /* 已經收過第幾級的禮物：取大的，不會重複送 */
-  return { aff, req: { day, list }, gift };
+  const mkt = { ...(a.mkt || {}) }; for (const [k, v] of Object.entries(b.mkt || {})) mkt[k] = Math.max(mkt[k] || 0, v || 0); /* 市集：今天跟誰買賣過了 */
+  return { aff, req: { day, list }, gift, mkt };
 }
 function cleanSave(s, withQA) {
   const o = {}; if (!s || typeof s !== 'object') return o;
@@ -62,8 +63,9 @@ function cleanSave(s, withQA) {
   if ('npc' in o) { const z = o.npc && typeof o.npc === 'object' ? o.npc : {}, aff = {}, list = {}, ID = /^[a-z]{2,6}$/;
     for (const [k, v] of Object.entries(z.aff || {}).slice(0, 20)) if (ID.test(k)) aff[k] = int(v, 0, 999);
     for (const [k, v] of Object.entries(z.req?.list || {}).slice(0, 20)) if (ID.test(k) && v && typeof v === 'object') list[k] = { k: String(v.k || '').slice(0, 16), n: int(v.n, 0, 99), done: v.done ? 1 : 0, seen: v.seen ? 1 : 0 };
-    const gift = {}; for (const [k, v] of Object.entries(z.gift || {}).slice(0, 20)) if (ID.test(k)) gift[k] = int(v, 0, 9);
-    o.npc = { aff, req: { day: int(z.req?.day, 0, 1e6), list }, gift }; }
+    const gift = {}, mkt = {}; for (const [k, v] of Object.entries(z.gift || {}).slice(0, 20)) if (ID.test(k)) gift[k] = int(v, 0, 9);
+    for (const [k, v] of Object.entries(z.mkt || {}).slice(0, 20)) if (ID.test(k)) mkt[k] = int(v, 0, 1e6);
+    o.npc = { aff, req: { day: int(z.req?.day, 0, 1e6), list }, gift, mkt }; }
   if (JSON.stringify(o).length > 200000) delete o.diary;
   return o;
 }
