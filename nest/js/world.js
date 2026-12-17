@@ -54,11 +54,14 @@ function makeIsland() {
   const N = 300, size = 140; /* 島放大後地形網格也要更大 */
   const geo = new THREE.PlaneGeometry(size, size, N, N); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
-  const grass = new THREE.Color('#8fd06a'), grass2 = new THREE.Color('#74bd5a'), sand = new THREE.Color('#f3e2b3'), wet = new THREE.Color('#d9bf88'), deep = new THREE.Color('#c9b07a'), rockC = new THREE.Color('#9aa59a');
+  const grass = new THREE.Color('#8fd06a'), grass2 = new THREE.Color('#74bd5a'), grass3 = new THREE.Color('#b0d46e'), grass4 = new THREE.Color('#5ea64f'), sand = new THREE.Color('#f3e2b3'), wet = new THREE.Color('#d9bf88'), deep = new THREE.Color('#c9b07a'), rockC = new THREE.Color('#9aa59a');
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = groundH(x, z); pos.setY(i, h);
     const s = sandAmt(x, z), n = (Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.23 + z * 0.31)) * 0.5;
     c.copy(grass).lerp(grass2, 0.5 + n * 0.5);
+    /* 草地不要一整片同一個綠：大片曬得比較黃的、比較茂密深綠的，再加一點細碎的明暗 */
+    const n2 = Math.sin(x * 0.29 + 1.3) * Math.cos(z * 0.23 - 0.7) * 0.7 + Math.sin(x * 0.11 - z * 0.13 + 2.1) * 0.6, n3 = Math.sin(x * 2.1 + z * 1.7) * Math.sin(z * 2.3 - x * 0.9);
+    c.lerp(grass3, Math.min(0.75, Math.max(0, n2) * 0.8)); c.lerp(grass4, Math.min(0.6, Math.max(0, -n2) * 0.6)); c.offsetHSL(0, 0, n3 * 0.03);
     let sa = s; if (h > LAND_Y + 0.25) sa = 0; // 山丘上是草
     c.lerp(sand, sa);
     if (h < 0.15) c.lerp(wet, Math.min(1, (0.15 - h) / 0.3));
@@ -629,7 +632,7 @@ export async function buildIsland(S) {
   W.ground.receiveShadow = true;
   S.fog = new THREE.Fog('#cde8f7', 90, 330);
   // 夜晚的暖光：小屋門口、營火、碼頭
-  W.porchL = new THREE.PointLight('#ffb870', 0, 14, 1.6); W.porchL.position.set(0, 3, -3.6); S.add(W.porchL);
+  W.porchL = new THREE.PointLight('#ffc496', 0, 12, 1.8); /* 門廊燈：暖但不要把整個院子染黃 */ W.porchL.position.set(0, 3, -3.6); S.add(W.porchL);
   W.fireL = new THREE.PointLight('#ff8a3a', 0, 12, 1.5); W.fireL.position.set(SPOTS.campfire.x, 1.6, SPOTS.campfire.z); S.add(W.fireL);
   W.dockL = new THREE.PointLight('#ffd27a', 0, 14, 1.6); W.dockL.position.set(DOCK.x1 - 2, 2.8, 0); S.add(W.dockL);
 
@@ -779,12 +782,14 @@ export function setTimeOfDay(W, S, t, camPos) {
   tickStarDome(W, t, k.night, 1 / 60);
   W.sunL.color.copy(k.light); W.sunL.intensity = k.li;
   const sp = _v.y > 0 ? _v : _v.set(-_v.x, -_v.y, _v.z);
-  W.sunL.position.set(sp.x * 60, Math.max(10, sp.y * 60), 30); W.hemi.intensity = k.amb * 1.1;
-  W.hemi.color.copy(k.top).lerp(_c1.set('#ffffff'), 0.6); W.hemi.groundColor.set('#a89a70').multiplyScalar(1 - k.night * 0.6);
+  /* 環境光：白天留一點天空的藍（影子偏藍、不是死灰）；日出日落時地面反射暖光、環境光少一點，陽光的顏色才看得出來；晚上環境光是暗藍的月光，地面不會一片灰白 */
+  const gold = Math.max(0, 1 - Math.abs(t - 18.1) / 1.5) + Math.max(0, 1 - Math.abs(t - 6.2) / 1.2);
+  W.sunL.position.set(sp.x * 60, Math.max(10, sp.y * 60), 30); W.hemi.intensity = k.amb * 1.1 * (1 - gold * 0.1) * (1 + k.night * 0.6); /* 晚上：人和路還看得清楚 */
+  W.hemi.color.copy(k.top).lerp(_c1.set('#ffffff'), 0.42 - k.night * 0.12).lerp(_c2.set('#ffb48a'), gold * 0.3).lerp(_c2.set('#9fb4ff'), k.night * 0.35); W.hemi.groundColor.set('#b49a6a').lerp(k.light, gold * 0.6).lerp(_c2.set('#4a5a80'), k.night * 0.8)/* 晚上地面反射的是冷冷的月光，不是暖黃 */
   S.fog.color.copy(k.fog);
   W.water.material.uniforms.uDark.value = k.night * 0.85; if (W.surf) W.surf.material.uniforms.uDark.value = k.night * 0.85; W.water.material.uniforms.uSky.value.copy(k.hor);
   const lamp = Math.max(0, Math.min(1, (k.night - 0.15) * 2));
-  W.porchL.intensity = lamp * 14; W.dockL.intensity = lamp * 10;
+  W.porchL.intensity = lamp * 10; W.dockL.intensity = lamp * 10;
   const hueT = performance.now() / 1000; /* W.rainbow：升級解鎖後燈串會慢慢變色 */
   [W.lights, W.lights2].forEach(l => l.userData.mats.forEach((m, i) => { if (W.rainbow) m.color.setHSL((hueT * 0.08 + i * 0.25) % 1, 0.85, 0.65); else m.color.set(['#ffd27a', '#ff9ab8', '#9ad8ff', '#c8ff9a'][i]); m.color.multiplyScalar(0.35 + lamp * 0.9); }));
   return k;
