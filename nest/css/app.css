@@ -621,3 +621,4 @@ body.dressing #hud, body.dressing #labels { opacity: 0; pointer-events: none; tr
 #go-now[hidden] { display: none; }
 #go-now:not([hidden]) { animation: popIn .3s var(--spring) both; }
 #go-now b { color: var(--rose); }
+.npc-next { margin: -4px 0 10px; font-size: .86em; }
