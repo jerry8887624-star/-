@@ -2037,7 +2037,8 @@ function mergeNpc(a, b) { /* 兩支手機的島民進度合併：好感度取大
   for (const [k, v] of Object.entries(b.aff || {})) aff[k] = Math.max(aff[k] || 0, v || 0);
   const ra = a.req || {}, rb = b.req || {}, day = Math.max(ra.day || 0, rb.day || 0), la = ra.day === day ? ra.list || {} : {}, lb = rb.day === day ? rb.list || {} : {}, list = {};
   for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) { const x = la[k] || {}, y = lb[k] || {}; list[k] = { k: x.k || y.k, n: Math.max(x.n || 0, y.n || 0), done: x.done || y.done ? 1 : 0, seen: x.seen || y.seen ? 1 : 0 }; }
-  return { aff, req: { day, list } };
+  const gift = { ...(a.gift || {}) }; for (const [k, v] of Object.entries(b.gift || {})) gift[k] = Math.max(gift[k] || 0, v || 0); /* 已經收過第幾級的禮物：取大的，不會重複送 */
+  return { aff, req: { day, list }, gift };
 }
 function applySave(keys, first) {
   const qaBefore = keys.qa || (first && st.qa) ? JSON.parse(JSON.stringify(st.qa || {})) : null;
@@ -2720,14 +2721,42 @@ const _oth = [];
 function npcOthers() { _oth.length = 0; for (const c of allChars()) if (c.av?.root?.visible && (c.sc || 'out') === 'out') _oth.push(c.av.root.position); return _oth; }
 /* 島民的好感度、今天的委託（兩個人共用，連線時會同步） */
 function npcSt() {
-  st.npc ||= { aff: {}, req: { day: 0, list: {} } }; const N = st.npc; N.aff ||= {};
+  st.npc ||= { aff: {}, req: { day: 0, list: {} } }; const N = st.npc; N.aff ||= {}; N.gift ||= {};
   if (!N.req || N.req.day !== st.day) N.req = { day: st.day, list: {} };
   for (const d of NPCS) if (!N.req.list[d.id]) { const r = reqOf(d.id, st.day); if (r) N.req.list[d.id] = { k: r[0], n: 0, done: 0, seen: 0 }; }
   return N;
 }
 const npcDef = id => NPCS.find(d => d.id === id);
+/* ---------- 好感度獎勵：每升一級，居民會準備一份跟他工作有關的禮物（家具、擺設），走去找他就能收下 ---------- */
+const AFF_GIFT = {
+  hai: ['camping-lantern-21d14b', 'deckChair', 'seafront-lamp-post-28bada', 'japanese-koi-pond-78d204'],
+  mai: ['coffee-cup-90be67', 'table-candle-lantern-a7b5af', 'sideboard-dd343b', 'cafe-counter-d8b226'],
+  tu: ['basil-pot-125949', 'sunflower', 'birdhouse-post-66d6c1', 'windmill-pump-2993a4'],
+  deng: ['andon-floor-lantern-b1b7ea', 'globe-lamp-346cb6', 'festoon-light-run-45629f', 'roofed-well-43a2fc'],
+  lan: ['exercise-book-stack-266d9d', 'classroom-globe-16a96e', 'art-easel-078422', 'jukebox-1e2ea6'],
+  you: ['cushion', 'woven-storage-basket-983d80', 'bike', 'pergola-bay-module-1ad452'],
+};
+const GIFT_SAY = {
+  hai: ['晚上出海用的燈，送你們一盞。', '坐著看海最舒服了，這張椅子給你們。', '這盞路燈是我從老碼頭留下來的，你們家門口剛好用得到。', '我養了好多年的錦鯉，交給你們照顧我最放心。'],
+  mai: ['早上喝咖啡配麵包最棒了！', '晚餐的時候點上它，氣氛會很好喔。', '這個櫃子放盤子、放麵包都很適合！', '我的咖啡吧台送你們，以後在家也能當咖啡師。'],
+  tu: ['自己種的羅勒，煮義大利麵超香。', '向日葵會一直看著太陽，跟你們一樣有朝氣。', '小鳥會來住喔，早上會被歌聲叫醒。', '老風車就交給你們了，轉起來很好看的。'],
+  deng: ['這盞紙燈籠，晚上會給你們帶路。', '庭院裡放一顆球燈，夜裡就不怕黑了。', '把這串燈掛起來，每天都像過節。', '這口井很靈的，你們一起許個願吧。'],
+  lan: ['這幾本是我的素描本，給你們寫日記用。', '想去哪裡旅行，就轉轉這個地球儀。', '我的畫架送你們，畫畫看彼此的樣子吧。', '這台點唱機陪我畫了好多畫，現在換它陪你們跳舞。'],
+  you: ['送信的時候撿到的抱枕，很軟喔！', '這個籃子裝信、裝東西都好用。', '我的舊腳踏車，你們兩個可以一起騎！', '在院子搭個藤架，夏天坐在下面寫信最舒服。'],
+};
+const giftDue = id => { if (MP.role === 'g' || !AFF_GIFT[id]) return []; const N = npcSt(), lv = affLevel(N.aff[id] || 0), got = N.gift[id] || 0, out = []; for (let l = got + 1; l <= lv; l++) out.push(l); return out; };
+const decorName = k => DECOR.find(d => d[0] === k)?.[1] || k;
+function takeGift(id, c) {
+  const due = giftDue(id); if (!due.length) return; const d = npcDef(id), N = npcSt(); st.inv ||= {};
+  for (const l of due) { const k = AFF_GIFT[id][l - 1]; st.inv[k] = (st.inv[k] || 0) + 1; addMemo('🎁', `${d.name}送了「${decorName(k)}」`); }
+  N.gift[id] = due[due.length - 1]; save(); sfx('chime');
+  const names = due.map(l => `「${decorName(AFF_GIFT[id][l - 1])}」`).join('、');
+  if (c) { const p = me(); npcFace(c, p.x, p.z, 6); c.av.emote('cheer', 2); showSay(c, GIFT_SAY[id][due[due.length - 1] - 1]); burst('star', new THREE.Vector3(c.x, standH(c.x, c.z) + 2, c.z), 8); }
+  toast(`🎁 收到${d.name}的禮物：${names}，放進裝潢的包包裡了，點這裡去擺`, 4800, () => openShop());
+  updateChips?.();
+}
 /* 名字旁邊的小記號：❗ 有新的委託、✅ 委託做完了可以回報 */
-function npcBadge(id) { if (MP.role === 'g' || !started()) return ''; const q = npcSt().req.list[id], r = reqOf(id, st.day); if (!q || !r || q.done) return ''; return q.n >= r[1] ? ' ✅' : !q.seen ? ' ❗' : ''; }
+function npcBadge(id) { if (MP.role === 'g' || !started()) return ''; if (giftDue(id).length) return ' 🎁'; const q = npcSt().req.list[id], r = reqOf(id, st.day); if (!q || !r || q.done) return ''; return q.n >= r[1] ? ' ✅' : !q.seen ? ' ❗' : ''; }
 /* 做了島上的活動：接下的委託往前推 */
 function npcQuest(k, n) {
   if (MP.role === 'g') return; const N = npcSt(); let ch = false;
@@ -2738,7 +2767,7 @@ function npcQuest(k, n) {
 function addAff(id, n) {
   const N = npcSt(), d = npcDef(id), before = N.aff[id] || 0, lv0 = affLevel(before); N.aff[id] = Math.min(999, before + n); const lv1 = affLevel(N.aff[id]);
   if (lv1 > lv0) { const coins = [0, 20, 40, 60, 100][lv1]; addMemo(d.icon, `跟${d.job}${d.name}變成「${AFF_LV[lv1][1]}」了`);
-    setTimeout(() => { toast(`${d.icon} 跟${d.name}變成「${AFF_LV[lv1][1]}」了！`, 4200); addCoins(coins, `${d.name}送你們的見面禮`); const c = npcBy(id); if (c?.vis) burst('heart', new THREE.Vector3(c.x, standH(c.x, c.z) + 2, c.z), 8); }, 1200); }
+    setTimeout(() => { toast(`${d.icon} 跟${d.name}變成「${AFF_LV[lv1][1]}」了！${AFF_GIFT[id] ? `${d.name}準備了禮物，去找他吧 🎁` : ''}`, 4800, AFF_GIFT[id] ? () => goNpc(id) : undefined); addCoins(coins, `${d.name}送你們的見面禮`); const c = npcBy(id); if (c?.vis) burst('heart', new THREE.Vector3(c.x, standH(c.x, c.z) + 2, c.z), 8); }, 1200); }
   save();
 }
 /* 走去找某個居民（他在家就告訴你） */
@@ -2804,16 +2833,18 @@ function openNpc(id) {
   const N = guest ? null : npcSt(), pts = N?.aff[id] || 0, lv = affLevel(pts), nx = AFF_LV[lv + 1], q = N?.req.list[id], r = reqOf(id, st.day);
   const line = npcLine(c), hiDone = (st.npcHi || {})[id] === st.day;
   const affHtml = guest ? '' : `<div class="npc-aff"><span class="h">${hearts(lv)}</span><b>${AFF_LV[lv][1]}</b><small>${nx ? `${pts} / ${nx[0]}` : '最好的朋友'}</small><div class="bar"><i style="width:${nx ? Math.round((pts - AFF_LV[lv][0]) / (nx[0] - AFF_LV[lv][0]) * 100) : 100}%"></i></div></div>`;
-  let reqHtml = '';
+  let reqHtml = ''; const due = guest ? [] : giftDue(id), gNext = !guest && nx && AFF_GIFT[id] ? AFF_GIFT[id][lv] : null;
+  const giftHtml = due.length ? `<div class="npc-req ready"><b>🎁 ${esc(d.name)}有禮物要送你們</b><p>${due.map(l => `${AFF_LV[l][1]}的禮物：「${esc(decorName(AFF_GIFT[id][l - 1]))}」`).join('<br>')}</p><button type="button" class="primary" id="npc-gift">收下禮物</button></div>` : gNext ? `<p class="muted npc-next">🎁 變成「${AFF_LV[lv + 1][1]}」時，${esc(d.name)}會送你們「${esc(decorName(gNext))}」</p>` : '';
   if (!guest && q && r) {
     if (q.done) reqHtml = `<div class="npc-req done">✅ 今天的委託完成了，謝謝你們！</div>`;
     else if (q.n >= r[1]) reqHtml = `<div class="npc-req ready"><b>✅ 委託完成了</b><p>${esc(r[2])}</p><button type="button" class="primary" id="npc-give">跟${esc(d.name)}說做好了</button></div>`;
     else if (!q.seen) reqHtml = `<div class="npc-req new"><b>❗ ${esc(d.name)}有事拜託你們</b><p>「${esc(r[2])}」</p><button type="button" class="primary" id="npc-take">好，交給我們</button></div>`;
     else reqHtml = `<div class="npc-req"><b>📌 委託進行中　${q.n} / ${r[1]}</b><p>${esc(r[2])}</p></div>`;
   }
-  openDlg(`${d.icon} ${d.name}`, `<p class="muted">${esc(d.job)}・${esc(npcNow(c))}</p>${affHtml}<p class="npc-say">「${esc(first ? `你好！我是${d.name}，是島上的${d.job}。以後請多多指教！` : line)}」</p>${reqHtml}<div class="row"><button type="button" class="ghost" value="close">掰掰</button><button type="button" class="${reqHtml && !q.done && (q.n >= r[1] || !q.seen) ? 'ghost' : 'primary'}" id="npc-hi">${hiDone ? '💬 再聊一句' : '👋 打招呼'}</button></div>`);
+  openDlg(`${d.icon} ${d.name}`, `<p class="muted">${esc(d.job)}・${esc(npcNow(c))}</p>${affHtml}${giftHtml}<p class="npc-say">「${esc(first ? `你好！我是${d.name}，是島上的${d.job}。以後請多多指教！` : line)}」</p>${reqHtml}<div class="row"><button type="button" class="ghost" value="close">掰掰</button><button type="button" class="${reqHtml && !q.done && (q.n >= r[1] || !q.seen) ? 'ghost' : 'primary'}" id="npc-hi">${hiDone ? '💬 再聊一句' : '👋 打招呼'}</button></div>`);
   $('#npc-hi').onclick = () => { $('#dlg').close(); sfx('click'); me().av.emote('agree', 1.4); npcFace(c, p.x, p.z, 6); c.av.emote(pick(['agree', 'laugh', 'talk']), 2.2); showSay(c, npcLine(c));
     if (guest) return; st.npcHi ||= {}; if (st.npcHi[id] !== st.day) { st.npcHi[id] = st.day; addLove(1, `跟${d.name}打了招呼`, 'npc_' + id); addAff(id, 2); save(); } };
+  $('#npc-gift')?.addEventListener('click', () => { $('#dlg').close(); takeGift(id, c); });
   $('#npc-take')?.addEventListener('click', () => { q.seen = 1; save(); sfx('chime'); $('#dlg').close(); c.av.emote('agree', 1.6); showSay(c, '謝謝你們！做好了再回來找我喔。'); toast(`📌 接下${d.name}的委託：${r[2]}`, 4200, () => openQuests());
   });
   $('#npc-give')?.addEventListener('click', () => { q.done = 1; q.seen = 1; $('#dlg').close(); sfx('chime'); c.av.emote('laugh', 2.2); npcFace(c, p.x, p.z, 6); showSay(c, r[3]);
