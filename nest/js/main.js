@@ -44,6 +44,7 @@ const canvas = $('#stage');
 const R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const PR = Math.min(devicePixelRatio || 1, 1.75); R.setPixelRatio(PR);
 R.outputColorSpace = THREE.SRGBColorSpace;
+R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.06; /* 亮的地方不會直接爆白、顏色保持原本的色相 */
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
 function resize() {
