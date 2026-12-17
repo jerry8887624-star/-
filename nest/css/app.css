@@ -615,3 +615,9 @@ body.dressing #hud, body.dressing #labels { opacity: 0; pointer-events: none; tr
 /* 食譜：缺材料的料理淡一點，下面一行「還差… → 去哪裡」可以點 */
 .shop button.lack { opacity: .78; }
 .shop button.lack .go { display: inline-block; margin-top: 3px; color: var(--rose); font-weight: 700; }
+
+/* 走很遠的路：畫面下方出現「直接過去」 */
+#go-now { position: absolute; left: 50%; bottom: calc(210px + var(--safe-b, 0px)); transform: translateX(-50%); z-index: 25; color: var(--ink, inherit); display: inline-flex; align-items: center; gap: 6px; }
+#go-now[hidden] { display: none; }
+#go-now:not([hidden]) { animation: popIn .3s var(--spring) both; }
+#go-now b { color: var(--rose); }
