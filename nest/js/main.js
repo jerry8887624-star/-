@@ -452,8 +452,13 @@ function route(c, x, z, then) {
   if (then?.run && c === me()) [x, z] = pairOff(x, z);
   const pts = findPath(c.x, c.z, x, z);
   if (!pts) { toast('走不過去耶，換個地方試試'); c.path = null; return; }
-  c.path = { x, z, then, pts, i: 0 }; c.stuck = 0;
+  const len = pts.reduce((a, q, k) => a + Math.hypot(q[0] - (k ? pts[k - 1][0] : c.x), q[1] - (k ? pts[k - 1][1] : c.z)), 0);
+  c.path = { x, z, then, pts, i: 0, far: len > FAR_WALK }; c.stuck = 0;
+  if (c === me()) goNow(c.path.far && then?.run ? then : null);
 }
+/* 很遠的地方（超過 30 公尺）：自動用跑的，畫面下方出現「⚡ 直接過去」，點一下就到 */
+const FAR_WALK = 30;
+function goNow(s) { const b = $('#go-now'); if (!s) { b.hidden = true; b.onclick = null; return; } b.innerHTML = `⚡ 直接到<b>${esc(s.name)}</b>`; b.hidden = false; b.onclick = () => { b.hidden = true; sfx('click'); me().path = null; teleportTo(s); }; }
 
 // 找離 (x, z) 最近、可以站的地方（一圈一圈往外找）
 function freeSpot(x, z) {
@@ -2870,11 +2875,11 @@ function frame() {
       const dEnd = Math.hypot(P.x - p.x, P.z - p.z), arrive = P.then ? Math.min(1.4, P.then.r * 0.6) : 0.15;
       if (dEnd < arrive || (last && d < 0.15)) { const then = P.then; p.path = null; p.moving = false; if (then && !act) runSpot(then); }
       else if (!last && d < 0.35) P.i++;
-      else if (!stepChar(p, dx, dz, dt, st.run ? WALK.run : WALK.walk)) { p.stuck += dt; if (p.stuck > 0.8) { p.stuck = 0; const re = findPath(p.x, p.z, P.x, P.z); if (re && !P.retried) { P.pts = re; P.i = 0; P.retried = true; } else p.path = null; } } else p.stuck = 0;
+      else if (!stepChar(p, dx, dz, dt, st.run || P.far ? WALK.run : WALK.walk)) { p.stuck += dt; if (p.stuck > 0.8) { p.stuck = 0; const re = findPath(p.x, p.z, P.x, P.z); if (re && !P.retried) { P.pts = re; P.i = 0; P.retried = true; } else p.path = null; } } else p.stuck = 0;
     } else p.moving = false;
   }
   if (!act || !you().locked) partnerAI(dt);
-  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt); checkOneUse();
+  tickWalkIn(dt); tickCrafts(dt); tickHorses(dt); checkOneUse(); if (!me().path?.far && !$('#go-now').hidden) goNow(null); /* 到了、改用搖桿、開始活動：按鈕收起來 */
   if (act && walkingIn() && Math.hypot(joy.x, joy.y) > 0.4) endAct(); /* 走過去的路上推搖桿 = 不做了 */
   if (act && !walkingIn()) { act.t += dt; act.update?.(dt); } /* 兩個人都走到定點，活動才開始計時 */
   placeRoots(dt);

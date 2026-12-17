@@ -81,7 +81,7 @@ async function visit(P, s, rep) {
     if (fast || s.sc !== N.scn()) { N.teleportTo(s); return 'teleport'; }
     const p = s.pos?.() || s, m = N.me(), P = N.findPath(m.x, m.z, p.x, p.z); if (!P) return 'nopath';
     let L = 0, x = m.x, z = m.z; for (const [a, b] of P) { L += Math.hypot(a - x, b - z); x = a; z = b; } window.__pt.pathM = Math.round(L); window.__pt.t0 = window.__pt.toasts.length; s.el.click(); return 'walk'; }, { id: s.id, fast: FAST });
-  r.how = plan; if (plan === 'walk') r.pathM = await A.evaluate(() => window.__pt.pathM);
+  r.how = plan; if (plan === 'walk') { r.pathM = await A.evaluate(() => window.__pt.pathM); await W(600); r.goNow = await A.evaluate(() => !document.querySelector('#go-now')?.hidden); }
   if (plan === 'gone' || plan === 'hidden') { r.skip = plan === 'hidden' ? '現在沒有顯示（條件不符）' : '找不到'; return r; }
   if (plan === 'nopath') { issue('high', '走不到這個地點（尋路找不到路）', await probe(A)); await shot(A, 'nopath'); await A.evaluate(id => window.__nest.teleportTo(window.__nest.SP.find(x => x.id === id)), s.id); }
   if (DUO) await Promise.all(P.slice(1).map(p => p.evaluate(id => { const N = window.__nest, s = N.SP.find(x => x.id === id); if (s && !s.hide?.()) N.teleportTo(s); }, s.id)));
@@ -101,7 +101,7 @@ async function visit(P, s, rep) {
   }
   r.walkSec = Math.round((Date.now() - t0) / 1000);
   if (!started) { issue('high', '等了很久活動都沒有開始', await probe(A)); await shot(A, 'nostart'); await A.evaluate(() => { const N = window.__nest; if (N.act()) document.querySelector('#ap-close')?.click(); }); return r; }
-  if (plan === 'walk' && r.pathM > FAR_M) issue('mid', `從上一個地點走過來要 ${r.pathM} 公尺（很遠，可以考慮加捷徑或快速移動）`, null);
+  if (plan === 'walk' && r.pathM > FAR_M && !r.goNow) issue('mid', `從上一個地點走過來要 ${r.pathM} 公尺，卻沒有出現「⚡ 直接過去」按鈕`, null); /* 遠的路有「直接過去」可以按就不算問題 */
   /* 對話框型的地點（信箱、菜園…）：截圖、關掉 */
   const first = await probe(A);
   if (first.dlg && !first.act) { await shot(A, 'dialog'); await closeDlg(A); r.kind = 'dialog'; await finish(); return r; }
