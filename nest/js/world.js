@@ -350,7 +350,7 @@ function buildBali(S, W) {
   jobs.push(one(S, 'banana-plant-978d7f', -6.6, -2.2, 0.6, 0.42, { col: 0.35 }), one(S, 'banana-plant-978d7f', 8.2, 6.6, 2.2, 0.38, { col: 0.35 }));
   jobs.push(one(S, 'ti-plant-a7ad06', -1.3, -3.75, 0.3, 0.5), one(S, 'ti-plant-a7ad06', 1.3, -3.75, 2.1, 0.5)); /* 矮植物：不擋路，人可以從旁邊擦過 */
   jobs.push(scatter(S, 'taro-plant-8c0493', [[-5.3, 0.4, 0.5, 0.8], [-4.8, 2.6, 1.2, 0.65]]));
-  jobs.push(scatter(S, 'tropical-fern-bush-c70147', [[3.2, 6.7, 0.3, 1], [7.9, 2.0, 1.4, 0.9], [-3.9, 6.9, 0.8, 0.9]]));
+  jobs.push(scatter(S, 'tropical-fern-bush-c70147', [[3.2, 6.7, 0.3, 1], [8.5, 2.6, 1.4, 0.9], [-3.6, 6.4, 0.8, 0.9]]));
   jobs.push(one(S, 'bamboo-grove-clump-7c747d', -5.6, -6.6, 0, 0.32, { col: 0.6 }), one(S, 'bamboo-grove-clump-7c747d', 5.6, -6.6, 1.5, 0.3, { col: 0.6 }));
   jobs.push(one(S, 'clay-storage-pot-626452', -2.3, -3.85, 0.4, 1.3), one(S, 'gilded-urn-palm-435c00', 3.6, -3.75, 0, 0.6)); /* 靠著牆放，門口的路空出來 */
   return Promise.all(jobs);
@@ -471,7 +471,7 @@ function buildBeach(S, W) {
   const D = B.deck, dy = groundH((D.x0 + D.x1) / 2, D.z0) + 0.06;
   for (let z = D.z0; z < D.z1; z += 0.34) add(new THREE.BoxGeometry(D.x1 - D.x0, 0.06, 0.3), (Math.round(z / 0.34) % 3) ? plank : plankD, (D.x0 + D.x1) / 2, dy, z);
   [[D.x0, D.z1], [D.x1, D.z1], [D.x0, D.z0], [D.x1, D.z0]].forEach(([x, z]) => add(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 6), plankD, x, dy - 0.2, z));
-  jobs.push(one(S, 'back-to-back-promenade-8c153b', (D.x0 + D.x1) / 2, D.z1 - 0.7, 0, 0.62, { y: dy + 0.03, col: 0.4 }), one(S, 'seafront-lamp-post-28bada', D.x1 - 0.25, D.z0 + 0.3, 0, 0.55, { y: dy, col: 0.15 }).then(o => { W.beachLamp = o; }));
+  jobs.push(one(S, 'back-to-back-promenade-8c153b', (D.x0 + D.x1) / 2, D.z1 - 0.7, 0, 0.62, { y: dy + 0.03, col: 0.4 }), one(S, 'seafront-lamp-post-28bada', D.x1 - 0.55, D.z0 + 0.45, 0, 0.55, { y: dy, col: 0.15 }).then(o => { W.beachLamp = o; }));
   /* 沙灘上的東西 */
   jobs.push(one(S, 'ice-cream-kiosk-on-40a568', B.kiosk.x, B.kiosk.z, B.kiosk.ry, 0.62, { col: 0.75 }).then(o => { W.kiosk = o; const f = o?.getObjectByName('flap-pivot'); if (f) f.rotation.x = -1.1; }));
   jobs.push(one(S, 'beach-shower-post-719ac6', B.shower.x, B.shower.z, 0.4, 0.7, { col: 0.2 }));
@@ -545,7 +545,7 @@ function buildFarm(S, W) {
   /* 前三排是你們自己種的田（main.js 的 drawField 依存檔畫出來），最後一排麥子是裝飾 */
   jobs.push(row('wheat-crop-7e08e6', fd.z0 + 3.9, 1.05, 0.55));
   CIRCLES.push([(fd.x0 + fd.x1) / 2 - 1.4, (fd.z0 + fd.z1) / 2, 1.5], [(fd.x0 + fd.x1) / 2 + 1.4, (fd.z0 + fd.z1) / 2, 1.5]); /* 人走田埂，不踩進田裡 */
-  jobs.push(one(S, 'scarecrow-334079', (fd.x0 + fd.x1) / 2, fd.z0 + 2.2, 0.3, 0.75), one(S, 'wheelbarrow-0f8406', fd.x1 + 0.7, fd.z0 + 0.6, -0.8, 0.8, { col: 0.35 }), one(S, 'basket-of-produce-7420cf', fd.x1 + 0.6, fd.z1 + 0.3, 0, 0.8, { col: 0.2 }));
+  jobs.push(one(S, 'scarecrow-334079', (fd.x0 + fd.x1) / 2, fd.z0 + 2.2, 0.3, 0.75), one(S, 'wheelbarrow-0f8406', fd.x1 + 0.7, fd.z0 + 0.6, -0.8, 0.8, { col: 0.35 }), one(S, 'basket-of-produce-7420cf', F.stand.x + 0.1, F.stand.z + 1.15, 0, 0.8, { col: 0.2 }));
   jobs.push(one(S, 'stone-well-b2dfcd', F.well.x, F.well.z, 0.4, 0.85, { col: 0.45 }), one(S, 'roadside-farm-stand-e218ca', F.stand.x, F.stand.z, F.stand.ry, 0.62, { col: 0.6 }));
   /* 牧場：木柵欄圍一圈，東邊留門 */
   const P = F.pasture, hw = P.w / 2, hd = P.d / 2, fence = [];
@@ -553,7 +553,7 @@ function buildFarm(S, W) {
   for (let z = P.z - hd + 1; z < P.z + hd; z += 2) { fence.push([P.x - hw, z, Math.PI / 2, 1]); if (Math.abs(z - P.z) > 0.9) fence.push([P.x + hw, z, Math.PI / 2, 1]); }
   jobs.push(scatter(S, 'wooden-fence-section-d72055', fence));
   fence.forEach(([x, z, r]) => { const c = Math.abs(Math.cos(r)), sn = Math.abs(Math.sin(r)); BOXES.push([x - c * 1 - sn * 0.12, z - sn * 1 - c * 0.12, x + c * 1 + sn * 0.12, z + sn * 1 + c * 0.12]); }); /* 柵欄擋人也擋動物 */
-  jobs.push(one(S, 'open-stable-dbf2d5', P.x - hw + 1.6, P.z - hd + 1.4, 0, 0.62), one(S, 'water-trough-df3ced', P.x + 0.6, P.z + hd - 0.6, 0, 0.8), one(S, 'hay-bale-079e8c', P.x - 0.4, P.z - 0.4, 0.5, 0.9), one(S, 'milk-churn-895735', P.x + hw + 0.5, P.z + 1.4, 0, 0.7, { col: 0.15 }), one(S, 'feed-sack-c84641', P.x + hw + 0.5, P.z - 1.5, 0.4, 0.8, { col: 0.15 }));
+  jobs.push(one(S, 'open-stable-dbf2d5', P.x - hw + 1.6, P.z - hd + 1.4, 0, 0.62), one(S, 'water-trough-df3ced', P.x + 0.6, P.z + hd - 0.6, 0, 0.8), one(S, 'hay-bale-079e8c', P.x + 0.3, P.z - 0.4, 0.5, 0.9), one(S, 'milk-churn-895735', P.x + hw + 0.5, P.z + 1.4, 0, 0.7, { col: 0.15 }), one(S, 'feed-sack-c84641', P.x + hw + 0.5, P.z - 1.5, 0.4, 0.8, { col: 0.15 }));
   W.farmAnimals = [];
   [['sheep-7b0187', 0.6, -1.4, 0.8], ['sheep-7b0187', 0.58, 0.6, -1], ['goat-1dedee', 0.5, 1.6, 0.6], ['cow-c61a66', 0.62, -0.6, 1.2], ['pig-868bda', 0.48, 1.4, -1.2]].forEach(([k, sc, dx, dz]) =>
     jobs.push(animal(S, k, P.x + dx, P.z + dz, { s: sc, roam: 1.6, speed: 0.35 }).then(a => { if (a) { a.home = { x: P.x + dx * 0.6, z: P.z + dz * 0.6 }; W.farmAnimals.push(a); } })));
@@ -583,7 +583,7 @@ function buildVillage(S, W) {
   for (const [id, h] of Object.entries(VILLAGE)) { BOXES.push(houseBox(h, -0.05)); jobs.push(one(S, h.key, h.x, h.z, h.ry, h.s).then(o => { W.village[id] = o; })); }
   /* 每家門口的小東西 */
   const at = (id, dx, dz) => { const h = VILLAGE[id], c = Math.cos(h.ry), sn = Math.sin(h.ry); return [h.x + dx * c + dz * sn, h.z - dx * sn + dz * c]; };
-  { const [x, z] = at('hai', 2.9, 1.2); jobs.push(one(S, 'fishing-net-heap-d0ce10', x, z, 0.4, 0.8, { col: 0.55 })); const [x2, z2] = at('hai', -2.7, 1.6); jobs.push(one(S, 'fish-crate-3c3f7b', x2, z2, 0.2, 1.2, { col: 0.3 }), one(S, 'fish-crate-3c3f7b', x2 + 0.1, z2 + 0.55, -0.3, 1.2, { col: 0.3 })); }
+  { const [x, z] = at('hai', 2.9, 1.2); NOPAVE.push([x, z, 1.45, 1.45]); jobs.push(one(S, 'fishing-net-heap-d0ce10', x, z, 0.4, 0.8, { col: 0.55 })); const [x2, z2] = at('hai', -2.7, 1.6); jobs.push(one(S, 'fish-crate-3c3f7b', x2, z2, 0.2, 1.2, { col: 0.3 }), one(S, 'fish-crate-3c3f7b', x2 + 0.1, z2 + 0.9, -0.3, 1.2, { col: 0.3 })); }
   { const [x, z] = at('mai', 2.9, 1.4); jobs.push(one(S, 'melon-cart-75f0cc', x, z, VILLAGE.mai.ry, 0.9, { col: 0.6 })); }
   { const [x, z] = at('tu', 0.6, -3.4); jobs.push(one(S, 'laundry-line-run-dcbc64', x, z, VILLAGE.tu.ry, 0.8)); }
   return Promise.all(jobs);
@@ -623,7 +623,24 @@ function pathDests() { const LHD = { x: HILL.x - 0.2 + 4.6, z: HILL.z - 0.2 + 1.
     ['🗼 燈塔', LHD.x + 1.5, LHD.z + 1.5], ['🐴 拴馬樁', RANCH.rail.x - 1.6, RANCH.rail.z + 2.6], ['⚓ 碼頭', DOCK.x0 - 1.2, 0], ['🔥 營火', SPOTS.campfire.x - 1.8, SPOTS.campfire.z + 1.2],
     ['🧘 瑜伽教室', YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2], ['🧺 野餐', SPOTS.picnic.x + 2.5, SPOTS.picnic.z - 0.9], ['🪢 鞦韆', SPOTS.swing.x + 1.5, SPOTS.swing.z + 2.2], ['🎡 摩天輪', gateOf('wheel').x, gateOf('wheel').z + 1.2], ['🎠 遊樂園', (FAIR.cups.x + FAIR.carousel.x) / 2, FAIR.cotton.z + 1.6], ['☕ 海邊咖啡館', FAIR.cafe.x - 2.4, FAIR.cafe.z]]; }
 /* 不鋪石頭的地方：野餐墊（3.6 × 3.0）四周多留一點，路繞過去，石頭不會從墊子裡冒出來 */
-const noPave = (x, z, m = 0) => Math.abs(x - SPOTS.picnic.x) < 1.8 + 0.4 + m && Math.abs(z - SPOTS.picnic.z) < 1.5 + 0.4 + m;
+/* 其他不鋪路的地方：鞦韆架下面、腳踏車停的地方、阿海家門口的漁網（[x, z, 半寬, 半深]） */
+const NOPAVE = [];
+const noPave = (x, z, m = 0) => (Math.abs(x - SPOTS.picnic.x) < 1.8 + 0.4 + m && Math.abs(z - SPOTS.picnic.z) < 1.5 + 0.4 + m) || NOPAVE.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx + m && Math.abs(z - cz) < hz + m);
+/* 把某一批隨機物件的第 i 個藏起來（縮成 0） */
+const _hideM = new THREE.Matrix4().makeScale(0, 0, 0);
+function hideInst(g, i) { g.children.forEach(im => { if (im.isInstancedMesh) { im.setMatrixAt(i, _hideM); im.instanceMatrix.needsUpdate = true; } }); g.userData.hidden ||= new Set(); g.userData.hidden.add(i); }
+/* 隨機種的東西在房子、道具載入之前就決定位置了，載入完再檢查一次：跟建築、道具、其他樹重疊的拿掉（兩支手機算出來一樣） */
+const CLUTTER_R = { rock: 0.6, palm: 0.55, sapling: 0.4, bush: 0.45, gardenRock: 0.35, wildflower: 0.14, pebble: 0.22, shells: 0.2 };
+function declutter(S) {
+  const groups = Object.keys(CLUTTER_R).flatMap(k => S.children.filter(g => g.userData?.scatter === k)), key = (x, z) => x.toFixed(3) + ',' + z.toFixed(3);
+  const own = new Set(groups.flatMap(g => g.userData.list.map(([x, z]) => key(x, z)))), others = CIRCLES.filter(c => !own.has(key(c[0], c[1]))), kept = [];
+  for (const g of groups) { const R0 = CLUTTER_R[g.userData.scatter], big = R0 >= 0.35;
+    g.userData.list.forEach(([x, z, , sc = 1], i) => { const rr = R0 * Math.min(1.4, sc);
+      const bad = blocked(x, z, rr, others, BOXES) || kept.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + rr + (!big && q[3] ? 0.45 : 0)) || noPave(x, z, -0.2); /* 小東西離樹幹多留一點（椰子樹幹是斜的） */
+      if (!bad) { kept.push([x, z, rr, big]); return; }
+      hideInst(g, i); const ci = CIRCLES.findIndex(c => key(c[0], c[1]) === key(x, z)); if (ci >= 0) CIRCLES.splice(ci, 1); });
+    g.children.forEach(im => im.isInstancedMesh && im.computeBoundingSphere()); }
+}
 /* 先用直線估計路會經過哪裡（種隨機花草時避開），真正的路蓋好房子之後再用 A* 算 */
 function onPath(x, z, m) { for (const [, tx, tz] of pathDests()) { const ux = tx - HUB.x, uz = tz - HUB.z, L2 = ux * ux + uz * uz, k = Math.max(0, Math.min(1, ((x - HUB.x) * ux + (z - HUB.z) * uz) / L2)); if (Math.hypot(HUB.x + ux * k - x, HUB.z + uz * k - z) < m) return true; } return false; }
 function astar(sx, sz, tx, tz) {
@@ -660,6 +677,10 @@ async function buildPaths(S, W) { const _t0 = performance.now();
     for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
       for (let d = 0.3; d < L; d += gap) { const x = ax + ux * d, z = az + uz * d; if (Math.hypot(x - HUB.x, z - HUB.z) < 1.2 || Math.abs(x) < 1.0 && z < 9 || noPave(x, z, -0.15)) continue; k++; const side = k % 2 ? sd : -sd, sx = x - uz * side, sz = z + ux * side; if (near(sx, sz)) continue;
         stones.push([sx, sz, k * 1.3, 0.85 + (k % 3) * 0.08]); const key = gk(sx, sz); (grid.get(key) || grid.set(key, []).get(key)).push([sx, sz]); } } }
+  /* 小花、小石子、貝殼剛好長在踏腳石上的拿掉 */
+  for (const g of S.children) { const k = g.userData?.scatter; if (!['wildflower', 'pebble', 'shells', 'gardenRock', 'bush'].includes(k)) continue; const rr = CLUTTER_R[k];
+    g.userData.list.forEach(([x, z], i) => { if (g.userData.hidden?.has(i)) return; const i0 = Math.round(x / 0.5), j0 = Math.round(z / 0.5); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of grid.get((i0 + a) + ',' + (j0 + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < rr + 0.32) { hideInst(g, i); return; } });
+    g.children.forEach(im => im.isInstancedMesh && im.computeBoundingSphere()); }
   await scatter(S, 'round-path-stone-4130f3', stones, { yOff: 0.004 }); /* 每顆石頭貼著地面（山坡、沙灘不會埋進去或浮起來） */
   /* 路燈：大路旁每 15 公尺一盞，離所有的路都至少 1 公尺（不會站在別條路上），兩盞之間至少 6 公尺 */
   const lamps = [];
@@ -704,6 +725,7 @@ export async function buildIsland(S) {
 
   // 程式做的：碼頭、鞦韆、野餐墊、菜園
   S.add(makeDock());
+  NOPAVE.push([SPOTS.swing.x, SPOTS.swing.z, 1.75, 1.0], [SPOTS.bike.x, SPOTS.bike.z, 1.0, 1.0]); /* 小路不從鞦韆架下面、停腳踏車的地方穿過 */
   W.swing = makeSwing(); W.swing.position.set(SPOTS.swing.x, standH(SPOTS.swing.x, SPOTS.swing.z), SPOTS.swing.z); S.add(W.swing);
   CIRCLES.push([SPOTS.swing.x - 1.4, SPOTS.swing.z, 0.4], [SPOTS.swing.x + 1.4, SPOTS.swing.z, 0.4]);
   W.picnic = makePicnic(); W.picnic.position.set(SPOTS.picnic.x, LAND_Y, SPOTS.picnic.z); S.add(W.picnic);
@@ -770,6 +792,7 @@ export async function buildIsland(S) {
     ...[[40 + DDX, 4], [38 + DDX, -4], [44 + DDX, 2], [42 + DDX, -6]].map(([x, z]) => animal(S, 'fish', x, z, { s: 0.7, roam: 4, speed: 0.8, swim: true, y: -0.5 })),
   ];
   await Promise.all([...jobs, ...zoo, baliJob, beachJob, chapelJob, reefJob, farmJob, ranchJob, villageJob, fairJob, marketJob, dogHouseJob, starJob]);
+  declutter(S); /* 隨機種的樹、花、石頭：撞到房子、道具或彼此的拿掉 */
   solidify(S); /* 照模型真正的形狀補碰撞（攤車、馬廄、吊床、長椅…），人和狗都不會穿過去 */
   await buildPaths(S, W); /* 房子、樹都放好了，才算小路 */
   // 狗一開始待在家附近，main.js 會設定 follow
