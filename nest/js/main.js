@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
-import { setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
+import { TENT, setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
@@ -719,7 +719,7 @@ const SP = [
   { id: 'pond', sc: 'out', x: 0, z: 0, r: 2, icon: '🪷', name: '蓮花池', run: () => actPond(), pos: () => W?.pond ? { x: W.pond.edge[0], z: W.pond.edge[1] } : { x: 999, z: 999 } },
   { id: 'yoga', sc: 'out', x: 0, z: 0, r: 2.4, icon: '🧘', name: '海邊瑜伽', run: () => actYoga(), pos: () => W?.yoga?.enter || { x: 999, z: 999 } },
   { id: 'lighthouse', sc: 'out', x: LH_AT[0], z: LH_AT[1], r: 2.6, icon: '🗼', name: '爬燈塔', run: actLighthouse },
-  { id: 'tent', sc: 'out', x: SPOTS.tent.x - 1, z: SPOTS.tent.z + 1.2, r: 1.8, icon: '⛺', name: '帳篷', run: actTent },
+  { id: 'tent', sc: 'out', x: SPOTS.tent.x + Math.sin(TENT.ry) * 2.4, z: SPOTS.tent.z + Math.cos(TENT.ry) * 2.4, r: 1.8, icon: '⛺', name: '帳篷', run: actTent },
   { id: 'ball', sc: 'out', x: 0, z: 0, r: 1.6, icon: '⚽', name: '踢海灘球', run: kickBall, pos: () => W?.ball?.position || { x: 999, z: 999 }, hide: () => !W?.ball },
   ...[[-12.6, 10.6], [-13.5, -16.5], [7, -7.5]].map(([x, z], i) => ({ id: 'sakura' + i, sc: 'out', x, z: z + 1.5, r: 1.8, icon: '🌸', name: '搖櫻花樹', run: () => shakeTree(x, z) })),
   { id: 'desk', sc: 'in', x: 5.3, z: -1.5, r: 1.3, icon: '✍️', name: '書桌', run: () => useDesk({ x: 6.52, z: -1.6, sc: 'in', name: '書桌' }, 0) },
@@ -885,21 +885,21 @@ function goSurprise() {
 
 // ---------- 雙人鞦韆 ----------
 function actSwing() {
-  const sw = W.swing, pv = sw.userData.pivot, seatG = sw.userData.seat;
+  const sw = W.swing; if (!sw) return; const P = sw.userData.pivots;
   let amp = 0.18, ph = 0, tick = 0;
-  const mine = myIdx() === 1 ? 0.42 : -0.42; /* 依身分分左右（不看另一半是不是已經坐上去）：兩支手機同時按也不會坐在同一邊 */
+  const mine = myIdx() === 1 ? 1 : 0; /* 依身分分左右（不看另一半是不是已經坐上去）：兩支手機同時按也不會坐在同一個座位 */
   const place = () => {
-    [[me(), mine], [you(), -mine]].forEach(([c, x]) => { if (c.remote || c.ghost) return; seatG.localToWorld(v3.set(x, 0.05, 0.02)); c.locked = true; c.x = v3.x; c.z = v3.z; c.y = v3.y - HIP; c.ry = 0; c.tilt = pv.rotation.x; c.av.setPose('swing'); });
+    [[me(), P[mine]], [you(), P[1 - mine]]].forEach(([c, pv]) => { if (c.remote || c.ghost) return; pv.localToWorld(v3.copy(pv.userData.seat)); c.locked = true; c.x = v3.x; c.z = v3.z; c.y = v3.y + 0.01 - HIP; c.ry = sw.rotation.y; c.tilt = pv.rotation.x; c.av.setPose('swing'); });
   };
   actGo(place, 250); quest('swing');
   beginAct('swing', '🎠 雙人鞦韆', '兩個人一起盪鞦韆，風好舒服。', {
-    focus: () => new THREE.Vector3(SPOTS.swing.x, LAND_Y + 1.4, SPOTS.swing.z), back: [SPOTS.swing.x, SPOTS.swing.z + 1.8],
-    btns: [{ t: '用力盪！', main: true, fn: () => { amp = Math.min(0.62, amp + 0.12); me().av.emote('cheer', 0.8); sfx('whoosh'); } }, duo() && { t: '靠在肩膀上', fn: () => { you().av.lean(-1); me().av.lean(1); burst('heart', midPos(1.3), 4); addLove(2, '靠在一起', 'lean'); setTimeout(() => { you().av.lean(0); me().av.lean(0); }, 4000); } }],
+    focus: () => new THREE.Vector3(SPOTS.swing.x, LAND_Y + 1.3, SPOTS.swing.z), back: [SPOTS.swing.x, SPOTS.swing.z + 2.2],
+    btns: [{ t: '用力盪！', main: true, fn: () => { amp = Math.min(0.62, amp + 0.12); me().av.emote('cheer', 0.8); sfx('whoosh'); } }, duo() && { t: '靠在肩膀上', fn: () => { const d = mine ? -1 : 1; /* 往對方那一邊靠 */ you().av.lean(-d); me().av.lean(d); burst('heart', midPos(1.3), 4); addLove(2, '靠在一起', 'lean'); setTimeout(() => { you().av.lean(0); me().av.lean(0); }, 4000); } }],
     update(dt) {
-      ph += dt * 1.9; amp = Math.max(0.12, amp - dt * 0.02); pv.rotation.x = Math.sin(ph) * amp; place();
+      ph += dt * 1.9; amp = Math.max(0.12, amp - dt * 0.02); P.forEach(pv => { pv.rotation.x = Math.sin(ph) * amp; }); place();
       tick += dt; if (tick > 9) { tick = 0; addLove(1, '盪鞦韆'); burst('heart', midPos(1.2), 3); }
     },
-    end() { pv.rotation.x = 0; addMemo('🎠', '一起盪了雙人鞦韆'); },
+    end() { P.forEach(pv => { pv.rotation.x = 0; }); addMemo('🎠', '一起盪了雙人鞦韆'); },
   });
 }
 
@@ -978,8 +978,8 @@ function actPicnic() {
 // ---------- 曬太陽 ----------
 function actSunbathe() {
   // 躺在椅布上：屁股在椅子中間偏前、抬高，往後靠得比沙發更斜（側面看過，不會陷進椅子）
-  const { x, z } = SPOTS.sunbathe, cy = standH(x, z + 0.4) + 0.4 - HIP;
-  actGo(() => { [[me(), -0.75], [you(), 0.75]].forEach(([c, dx]) => { seat(c, x + dx, cy, z + 0.5, 0, 'recline'); c.av.reclineAng = 0.75; }); }, 250);
+  const { x, z } = SPOTS.sunbathe, cy = standH(x, z + 0.3) + 0.42 - HIP; /* 躺椅坐墊 42 公分高，椅背的轉折在椅子中心往後 10 公分 */
+  actGo(() => { const sd = myIdx() === 1 ? 1 : -1; [[me(), sd], [you(), -sd]].forEach(([c, s_]) => { if (c.remote || c.ghost) return; seat(c, x + s_ * 0.75 - 0.1, cy, z + 0.38, 0, 'recline'); c.av.reclineAng = 0.7; }); }, 250);
   let t = 0;
   beginAct('sunbathe', '🏖️ 曬太陽', '躺在海灘椅上，聽海浪的聲音。', {
     focus: () => new THREE.Vector3(x, 1, z + 1), back: [x, z - 1.6], camYaw: Math.PI - 0.5, camPitch: 0.3,
@@ -3870,7 +3870,7 @@ function actLighthouse() {
 }
 /* ---------- 帳篷：鑽進去躺一下 ---------- */
 function actTent() {
-  const x = SPOTS.tent.x, z = SPOTS.tent.z, a = -0.7, fx = Math.sin(a), fz = Math.cos(a), y = standH(x, z) + 0.06;
+  const x = SPOTS.tent.x, z = SPOTS.tent.z, a = TENT.ry, fx = Math.sin(a), fz = Math.cos(a), y = (W.tentFloor ?? standH(x, z) + 0.3) + 0.02; /* 帆布營帳的木地板（量出來的） */
   actGo(() => { seat(me(), x - fx * 0.2 - fz * 0.3, y, z - fz * 0.2 + fx * 0.3, a + Math.PI, 'lie'); if (duo()) seat(you(), x - fx * 0.2 + fz * 0.3, y, z - fz * 0.2 - fx * 0.3, a + Math.PI, 'lie'); }, 250);
   beginAct('tent', '⛺ 帳篷', isNight() ? '躺在帳篷裡，從門口看得到星星。' : '帳篷裡涼涼的，好想睡午覺。', {
     focus: () => new THREE.Vector3(x + fx * 0.6, y + 0.5, z + fz * 0.6), back: [x + fx * 2, z + fz * 2], camYaw: a, camPitch: 0.55, near: () => 0.75, /* 從帳篷門口看進去 */

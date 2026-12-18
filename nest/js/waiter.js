@@ -70,7 +70,7 @@ const PORCH = { x0: -36.8, x1: -35.5, z0: 13.3, z1: 18.7, y: 0.71 };
 function porchY(x, z) { const g = standH(x, z); if (z < PORCH.z0 || z > PORCH.z1 || x > PORCH.x1) return g; const d = x - PORCH.x0; return d >= 0.15 ? PORCH.y : d <= -0.15 ? g : g + (PORCH.y - g) * (d + 0.15) / 0.3; }
 export function cafeWaiter(scene, T, top) {
   return makeWaiter(scene, { look: { gender: 'f', hair: 3, hairColor: 2, skin: 1, outfit: 26, glasses: 0, head: 0, eye: 2, mouth: 1, cheek: 1, acc: 0, hat: 0, neck: 0, ear: 0 }, /* 咖啡師圍裙 */
-    home: { x: -36.3, z: 16.0, ry: -Math.PI / 2 }, faceBar: Math.PI / 2, prep: 5, floorY: porchY, table: { x: T.x, z: T.z, top },
-    route: t => [[-36.3, 16.0], [-36.4, 14.6], [-37.15, 14.4], [t.x + 0.72, t.z + 0.05]],
+    home: { x: -36.5, z: 16.0, ry: -Math.PI / 2 }, faceBar: Math.PI / 2, prep: 5, floorY: porchY, table: { x: T.x, z: T.z, top },
+    route: t => [[-36.5, 16.0], [-36.45, 14.6], [-37.15, 14.4], [t.x + 0.72, t.z + 0.05]],
     spot: s => [T.x, T.z + (s ? 0.26 : -0.26), 0] }); /* 杯子放在那個人面前、桌子靠他的那一邊 */
 }

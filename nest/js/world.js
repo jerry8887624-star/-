@@ -203,20 +203,16 @@ function lerpKey(t) {
 const wood = () => toon('#b07a4a'), woodD = () => toon('#8a5a32');
 function box(w, h, d, mat, x, y, z, parent) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent?.add(m); return m; }
 
-// 雙人鞦韆：A 字木架＋可以擺動的長椅
-function makeSwing() {
-  const g = new THREE.Group(), W = wood(), D = woodD();
-  [-1, 1].forEach(s => { [-1, 1].forEach(f => { const leg = box(0.14, 3.0, 0.14, D, 1.35 * s, 1.45, 0.55 * f, g); leg.rotation.x = -0.2 * f; }); });
-  box(3.0, 0.16, 0.16, D, 0, 2.92, 0, g);
-  const pivot = new THREE.Group(); pivot.position.y = 2.85; g.add(pivot);
-  const rope = toon('#e8dcc0');
-  [-0.85, 0.85].forEach(x => [-0.18, 0.18].forEach(z => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2), rope); r.position.set(x, -1.1, z); pivot.add(r); }));
-  const seat = new THREE.Group(); seat.position.y = -2.25; pivot.add(seat);
-  box(2.0, 0.08, 0.5, W, 0, 0, 0, seat); box(2.0, 0.42, 0.06, W, 0, 0.24, -0.25, seat);
-  // 鞦韆上的小花藤
-  const fl = toon('#ff9ab8'), lf = toon('#6fbf4a');
-  for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.07 + (i % 3) * 0.02, 6, 5), i % 3 ? fl : lf); b.position.set(-1.4 + i * 0.2, 2.98 + Math.sin(i) * 0.06, 0.1); g.add(b); }
-  g.userData.pivot = pivot; g.userData.seat = seat; return g;
+/* 雙人鞦韆（Polyfork 鞦韆組）：兩個座位各自掛在橫桿上（swing-l／swing-r 是轉軸），座位往中間挪近一點，兩個人才靠得到肩膀 */
+const SWING_S = 1.2;
+async function buildSwing(S, W) {
+  const { x, z } = SPOTS.swing, o = await one(S, 'backyard-swing-set-38637e', x, z, 0, SWING_S); if (!o) return;
+  for (let i = mixers.length - 1; i >= 0; i--) if (mixers[i].getRoot() === o) { mixers[i].stopAllAction(); mixers.splice(i, 1); } /* 擺動由活動自己控制 */
+  const pivots = ['swing-l', 'swing-r'].map((n, k) => { const pv = o.getObjectByName(n); pv.children.forEach(c => { c.position.x += k ? -0.25 : 0.25; }); return pv; });
+  o.updateMatrixWorld(true);
+  pivots.forEach(pv => { const m = pv.children[0], b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), top = topAt(m, c.x, c.z, b.min.y + 0.3) ?? b.min.y + 0.05; pv.userData.seat = pv.worldToLocal(new THREE.Vector3(c.x, top, c.z)); });
+  o.userData.pivots = pivots; W.swing = o;
+  [-1, 1].forEach(sx => [-1, 1].forEach(sz => CIRCLES.push([x + sx * 1.62 * SWING_S, z + sz * 0.8 * SWING_S, 0.18]))); /* 四隻腳 */
 }
 // 野餐墊＋籃子
 function makePicnic() {
@@ -248,17 +244,27 @@ function makeDock() {
   box(2.4, 0.1, 3.4, W, DOCK.x1 - 1.2, DOCK.y - 0.05, 0, g);
   return g;
 }
-// 屋外的燈串（夜晚發光）
-function makeLights(points) {
-  const g = new THREE.Group(), cols = ['#ffd27a', '#ff9ab8', '#9ad8ff', '#c8ff9a'];
-  const mats = cols.map(c => new THREE.MeshBasicMaterial({ color: c }));
-  const wireM = new THREE.LineBasicMaterial({ color: '#4a3a2a' });
-  for (let i = 0; i < points.length - 1; i++) {
-    const [a, b] = [points[i], points[i + 1]], pts = [];
-    for (let k = 0; k <= 12; k++) { const t = k / 12, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t - Math.sin(t * Math.PI) * 0.45; pts.push(new THREE.Vector3(x, y, z)); if (k % 2 === 1) { const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), mats[(i * 6 + k) % 4]); bulb.position.set(x, y - 0.08, z); g.add(bulb); } }
-    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
-  }
-  g.userData.mats = mats; return g;
+// 屋外的燈串（Polyfork 營地串燈）：從小屋屋簷往外接兩段，燈泡拆出來用自己的材質，晚上才會亮
+const LIGHT_COLS = ['#ffd9a0', '#ffc6b0', '#fff0c8', '#ffb98a'];
+function splitBulbs(m) { /* 燈泡（橘黃色的頂點）跟電線分開：同一個模型只拆一次，複製出來的共用 */
+  const g = m.geometry; if (g.userData.bulbGeo !== undefined) return g.userData.bulbGeo;
+  const P = g.attributes.position, C = g.attributes.color, N = g.attributes.normal, idx = g.index ? g.index.array : null, n = idx ? idx.length : P.count;
+  const bp = [], bn = [], keep = [];
+  for (let t = 0; t < n; t += 3) { const v = [0, 1, 2].map(k => idx ? idx[t + k] : t + k), bulb = v.every(i => C.getX(i) > 0.4);
+    if (bulb) v.forEach(i => { bp.push(P.getX(i), P.getY(i), P.getZ(i)); if (N) bn.push(N.getX(i), N.getY(i), N.getZ(i)); }); else keep.push(...v); }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); if (bn.length) bg.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3));
+  if (idx || keep.length !== n) { g.setIndex(keep); } /* 電線只留下深色的三角形 */
+  g.userData.bulbGeo = bp.length ? bg : null; return g.userData.bulbGeo;
+}
+async function makeLights(S, C, far, s = 1.15, runs = 2) {
+  const g = new THREE.Group(), mats = LIGHT_COLS.map(c => new THREE.MeshBasicMaterial({ color: c })); g.userData.mats = mats; g.userData.cols = LIGHT_COLS; S.add(g);
+  const dx = C[0] - far[0], dz = C[1] - far[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, ry = Math.atan2(-uz, ux); /* 模型的 +x 端（沒有柱子）接在屋簷上 */
+  for (let k = 0; k < runs; k++) { const cx = C[0] - ux * (2 * s + 4 * s * k), cz = C[1] - uz * (2 * s + 4 * s * k);
+    const o = await one(g, 'string-light-run-01ba14', cx, cz, ry, s, { y: LAND_Y }); if (!o) continue;
+    for (let i = mixers.length - 1; i >= 0; i--) if (mixers[i].getRoot() === o) { mixers[i].stopAllAction(); mixers.splice(i, 1); }
+    ['lights-0', 'lights-1'].forEach((n, j) => { const m = o.getObjectByName(n); if (!m) return; const bg = splitBulbs(m); if (bg) m.add(new THREE.Mesh(bg, mats[(k * 2 + j) % 4])); });
+    CIRCLES.push([cx - ux * 2 * s, cz - uz * 2 * s, 0.15], [cx, cz, 0.15]); /* 兩根柱子 */ }
+  return g;
 }
 
 // ---------- 建立整個小島 ----------
@@ -703,6 +709,42 @@ async function buildPaths(S, W) { const _t0 = performance.now();
 }
 export function tickPaths(W, night) { if (W?.pathLampMat) { const v = night ? 1.6 : 0; if (W.pathLampMat.emissiveIntensity !== v) W.pathLampMat.emissiveIntensity = v; } }
 export function tickYoga(W, t) { if (!W?.yoga) return; W.yoga.curtains.forEach(c => { const P = c.geometry.attributes.position, b = c.userData.base; for (let i = 0; i < P.count; i++) { const y = b[i * 3 + 1], k = Math.min(1, -y / 2.4); P.setZ(i, b[i * 3 + 2] + Math.sin(t * 1.3 + c.userData.ph + b[i * 3] * 2) * 0.14 * k * k); } P.needsUpdate = true; }); }
+/* ---------- 營地升級：帆布營帳（可以躺進去）、水滴露營車、料理桌＋露營爐、冰桶、營火烤架 ---------- */
+export const TENT = { ry: -0.7, s: 0.75 }; /* 門（+z）朝西南，跟以前的圓頂帳篷一樣 */
+async function buildCamp(S, W) {
+  const T = SPOTS.tent, C = SPOTS.campfire, jobs = [];
+  jobs.push(one(S, 'canvas-wall-tent-de8a04', T.x, T.z, TENT.ry, TENT.s, { col: 1.35 }).then(o => { if (!o) return; W.tent = o;
+    ['flap-l', 'flap-r'].forEach(n => { const f = o.getObjectByName(n); if (f) f.rotation.x = -1.25; }); /* 門簾往上掀開，從外面看得到裡面 */
+    W.tentFloor = topAt(o, T.x, T.z, standH(T.x, T.z) + 1.2); }));
+  const tr = [24.3, 9.5], trRy = -1.05, ax = Math.sin(trRy), az = Math.cos(trRy);
+  jobs.push(one(S, 'teardrop-trailer-580e25', tr[0], tr[1], trRy, 0.9)); CIRCLES.push([tr[0] + ax * 0.7, tr[1] + az * 0.7, 0.8], [tr[0] - ax * 0.7, tr[1] - az * 0.7, 0.8]);
+  jobs.push(one(S, 'camp-kitchen-table-dfa2ab', 19.8, 5.3, 0, 0.9, { col: 0.5 }).then(async o => { if (!o) return; const top = topAt(o, 20.05, 5.3); if (top != null) await one(S, 'two-burner-camp-stove-3e83f5', 20.05, 5.28, 0, 0.75, { y: top }); }));
+  jobs.push(one(S, 'camp-cooler-8ba941', 21.3, 5.45, -0.25, 0.8, { col: 0.35 }));
+  jobs.push(one(S, 'campfire-cooking-grate-884d56', C.x + 0.05, C.z, Math.PI / 2, 1.0));
+  NOPAVE.push([20.4, 5.4, 1.5, 0.7], [tr[0], tr[1], 1.6, 1.6]);
+  await Promise.all(jobs);
+  [[24.5, 4.2], [19.6, 15.2]].forEach(([x, z]) => animal(S, 'rabbit', x, z, { s: 0.9, roam: 3, speed: 0.6 })); /* 營地附近的兔子 */
+}
+/* ---------- 海邊漁村角落（阿海家前面的沙灘）：沙灘上的彩繪小船、漁網堆、龍蝦籠、曬章魚、漂流木、碼頭入口的三角旗＋海鷗 ---------- */
+async function buildFishCorner(S, W) {
+  const jobs = [], shore = 0.46; /* 這一段海岸線的方向 */
+  jobs.push(one(S, 'painted-rowing-boat-ca5c1a', 38.6, -8.9, shore, 0.8)); CIRCLES.push([38.6 - 0.45 * 0.6, -8.9 - 0.9 * 0.6, 0.55], [38.6 + 0.45 * 0.6, -8.9 + 0.9 * 0.6, 0.55]);
+  jobs.push(one(S, 'net-pile-0bd489', 36.5, -11.3, shore, 0.7, { col: 0.6 }));
+  jobs.push(one(S, 'lobster-pot-stack-d870f0', 40.1, -4.2, 0.4, 0.8, { col: 0.4 }));
+  jobs.push(one(S, 'octopus-drying-line-750d63', 37.1, -6.6, -1.1, 0.85)); CIRCLES.push([37.1 - 0.39, -6.6 - 0.76, 0.12], [37.1 + 0.39, -6.6 + 0.76, 0.12]); /* 兩根竿子 */
+  jobs.push(one(S, 'driftwood-log-89a68f', 34.9, -11.6, 1.25, 0.7));
+  NOPAVE.push([38.6, -8.9, 1.2, 1.6], [36.5, -11.3, 1.1, 0.9], [40.1, -4.2, 0.6, 0.6], [37.1, -6.6, 0.7, 1.1], [34.9, -11.6, 1.1, 0.6]);
+  /* 碼頭入口：兩根木樁掛三角旗 */
+  const bx = DOCK.x0 + 0.35, by = DOCK.y - 0.25;
+  jobs.push(one(S, 'bunting-run-2ac207', bx, 0, Math.PI / 2, 1.0, { y: by }));
+  [-2, 2].forEach(z => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.6, 7), woodD()); p.position.set(bx, by + 3.2 - 1.8, z); S.add(p); CIRCLES.push([bx, z, 0.15]); });
+  await Promise.all(jobs);
+  [[35.6, -10.6], [39.4, -6.4]].forEach(([x, z]) => animal(S, 'gull', x, z, { s: 1.2, roam: 1.5, speed: 0.3 }));
+  /* 咖啡館拱廊下的慵懶貓咪（不會跑走，躺著甩尾巴）、野餐那邊散步的小鴨 */
+  animal(S, 'lounging-cat-a35803', -36.25, 13.75, { s: 1.6, idleOnly: true, idle: 'Lounge', y: 0.71 }).then(a => { if (a) a.o.rotation.y = 0.9; });
+  [[-19.6, 14.6], [-20.2, 15.2], [-19.1, 15.4]].forEach(([x, z], i) => animal(S, 'duck', x, z, { s: i ? 0.6 : 0.9, roam: 1.8, speed: 0.4 }));
+}
+
 export async function buildIsland(S) {
   const W = {};
   W.ground = makeIsland(); S.add(W.ground);
@@ -725,14 +767,9 @@ export async function buildIsland(S) {
 
   // 程式做的：碼頭、鞦韆、野餐墊、菜園
   S.add(makeDock());
-  NOPAVE.push([SPOTS.swing.x, SPOTS.swing.z, 1.75, 1.0], [SPOTS.bike.x, SPOTS.bike.z, 1.0, 1.0]); /* 小路不從鞦韆架下面、停腳踏車的地方穿過 */
-  W.swing = makeSwing(); W.swing.position.set(SPOTS.swing.x, standH(SPOTS.swing.x, SPOTS.swing.z), SPOTS.swing.z); S.add(W.swing);
-  CIRCLES.push([SPOTS.swing.x - 1.4, SPOTS.swing.z, 0.4], [SPOTS.swing.x + 1.4, SPOTS.swing.z, 0.4]);
+  NOPAVE.push([SPOTS.swing.x, SPOTS.swing.z, 2.7, 1.4], [SPOTS.bike.x, SPOTS.bike.z, 1.0, 1.0]); /* 小路不從鞦韆架下面、停腳踏車的地方穿過 */
   W.picnic = makePicnic(); W.picnic.position.set(SPOTS.picnic.x, LAND_Y, SPOTS.picnic.z); S.add(W.picnic);
   W.plots = SPOTS.garden.plots.map(([x, z]) => { const p = makePlot(); p.position.set(x, LAND_Y, z); S.add(p); CIRCLES.push([x, z, 0.6]); return p; });
-  W.lights = makeLights([[-3.9, -4.3, 3.3], [-7, 0.2, 2.6], [-9.5, 4.5, 2.4]]); S.add(W.lights);
-  W.lights2 = makeLights([[3.9, -4.3, 3.3], [7.5, 1.5, 2.6], [10, 4.8, 2.2]]); S.add(W.lights2);
-  [[-7, 0.2], [-9.5, 4.5], [7.5, 1.5], [10, 4.8]].forEach(([x, z]) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 6), woodD()); p.position.set(x, LAND_Y + 1.2, z); S.add(p); CIRCLES.push([x, z, 0.15]); });
 
   // 碰撞：小屋（含前廊）、碼頭兩側是海（walkable 會擋）
   BOXES.push([-4.1, -12.2, 4.1, -4.1]);
@@ -741,6 +778,9 @@ export async function buildIsland(S) {
   const inland = (n, avoid, f) => { const out = []; let k = 0; while (out.length < n && k++ < n * 50) { const x = (r() - 0.5) * 44 * K, z = (r() - 0.5) * 44 * K, R = shoreR(x, z); if (Math.hypot(x, z) < R - 12 && !near(x, z, avoid)) out.push(f(x, z, r())); } return out; };
 
   const jobs = [
+    buildSwing(S, W),
+    makeLights(S, [-3.9, -4.3], [-9.5, 4.5]).then(g => { W.lights = g; }),
+    makeLights(S, [3.9, -4.3], [10, 4.8]).then(g => { W.lights2 = g; }),
     one(S, 'cabin', 0, -8, 0, 1, { y: LAND_Y }),
     one(S, 'mailbox', SPOTS.mailbox.x, SPOTS.mailbox.z - 0.6, Math.PI, 1, { col: 0.3 }),
     one(S, 'bike', SPOTS.bike.x, SPOTS.bike.z, 0.4, 1).then(o => { W.bike = o; }),
@@ -750,15 +790,17 @@ export async function buildIsland(S) {
     one(S, 'campfire', SPOTS.campfire.x, SPOTS.campfire.z, 0, 1, { col: 0.9 }),
     one(S, 'logBench', SPOTS.campfire.x, SPOTS.campfire.z - 1.9, 0, 1, { col: 0 }),
     one(S, 'logBench', SPOTS.campfire.x, SPOTS.campfire.z + 1.9, Math.PI, 1, { col: 0 }),
-    one(S, 'tent', SPOTS.tent.x, SPOTS.tent.z, -0.7, 1, { col: 1.4 }),
+    buildCamp(S, W),
+    buildFishCorner(S, W),
     one(S, 'guitar', SPOTS.campfire.x + 1.6, SPOTS.campfire.z - 1.6, -0.3, 1, { y: LAND_Y + 0.02 }).then(o => { if (o) { o.rotation.x = -1.35; o.position.y = LAND_Y + 0.08; W.guitar = o; } }),
     one(S, 'cherry', ...inl(-12.6, 10.6), 0.4, 1.1, { col: 0.4 }),
     one(S, 'cherry', ...inl(-13.5, -16.5), 1.2, 1.0, { col: 0.4 }),
     one(S, 'cherry', ...inl(7, -7.5), 2.1, 0.9, { col: 0.4 }),
     one(S, 'parasol', SPOTS.sunbathe.x, SPOTS.sunbathe.z - 0.6, 0, 1, { col: 0.15 }),
-    one(S, 'deckChair', SPOTS.sunbathe.x - 0.75, SPOTS.sunbathe.z + 0.4, 0, 1),
-    one(S, 'deckChair', SPOTS.sunbathe.x + 0.75, SPOTS.sunbathe.z + 0.4, 0, 1),
-    one(S, 'ball', SPOTS.sunbathe.x + 3.2, SPOTS.sunbathe.z + 1.2, 0, 1).then(o => { if (o) W.ball = o; }), /* 海灘球可以踢 */
+    ...[-1, 1].map(sd => one(S, 'sun-lounger-2b2603', SPOTS.sunbathe.x + sd * 0.75 - 0.1, SPOTS.sunbathe.z + 0.3, 0, 1, { col: 0 })), /* 躺椅：椅背在 -z、腳朝海；托盤在 +x 那一側 */
+    one(S, 'beach-towel-adb6c0', SPOTS.sunbathe.x + 2.4, SPOTS.sunbathe.z + 0.5, 0.15, 1),
+    one(S, 'beach-towel-adb6c0', SPOTS.sunbathe.x + 3.5, SPOTS.sunbathe.z + 0.6, -0.12, 1),
+    one(S, 'ball', SPOTS.sunbathe.x + 4.8, SPOTS.sunbathe.z + 1.4, 0, 1).then(o => { if (o) W.ball = o; }), /* 海灘球可以踢 */
     one(S, 'bucket', SPOTS.sandcastle.x + 1.1, SPOTS.sandcastle.z + 0.6, 0.6, 1),
     one(S, 'lighthouse', HILL.x, HILL.z, 0.8, 0.62, { col: 3.0 }),
     one(S, 'logBench', SPOTS.sunset.x + 0.3, SPOTS.sunset.z, -Math.PI / 2 - 0.35, 1),
@@ -880,7 +922,7 @@ export function setTimeOfDay(W, S, t, camPos) {
   const lamp = Math.max(0, Math.min(1, (k.night - 0.15) * 2));
   W.porchL.intensity = lamp * 10; W.dockL.intensity = lamp * 10;
   const hueT = performance.now() / 1000; /* W.rainbow：升級解鎖後燈串會慢慢變色 */
-  [W.lights, W.lights2].forEach(l => l.userData.mats.forEach((m, i) => { if (W.rainbow) m.color.setHSL((hueT * 0.08 + i * 0.25) % 1, 0.85, 0.65); else m.color.set(['#ffd27a', '#ff9ab8', '#9ad8ff', '#c8ff9a'][i]); m.color.multiplyScalar(0.35 + lamp * 0.9); }));
+  [W.lights, W.lights2].forEach(l => l?.userData.mats.forEach((m, i) => { if (W.rainbow) m.color.setHSL((hueT * 0.08 + i * 0.25) % 1, 0.85, 0.65); else m.color.set(l.userData.cols[i]); m.color.multiplyScalar(0.35 + lamp * 0.9); }));
   return k;
 }
 
