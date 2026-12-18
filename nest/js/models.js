@@ -84,6 +84,7 @@ export async function scatter(parent, key, list, { col = 0, y = null, yOff = 0 }
     list.forEach(([x, z, ry = 0, s = 1], i) => { q.setFromAxisAngle(up, ry); Mx.compose(new THREE.Vector3(x, (y ?? standH(x, z)) + yOff, z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, Mx.clone().multiply(o.matrixWorld)); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); group.add(im);
   });
+  group.userData.scatter = key; group.userData.list = list; /* 給巡檢用：這一批是什麼、放在哪 */
   parent.add(group);
   if (col) list.forEach(([x, z, , s = 1]) => CIRCLES.push([x, z, col * s]));
   return group;
