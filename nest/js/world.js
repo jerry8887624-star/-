@@ -621,12 +621,14 @@ const HUB = { x: 0, z: 9.4 };
 function pathDests() { const LHD = { x: HILL.x - 0.2 + 4.6, z: HILL.z - 0.2 + 1.2 };
   return [['⛪ 小教堂', CHAPEL.bell.x, CHAPEL.bell.z + 2.2], ['🍓 農田', FARM.field.x1 + 1.6, (FARM.field.z0 + FARM.field.z1) / 2], ['🐑 牧場', FARM.pasture.x + FARM.pasture.w / 2 + 2, FARM.pasture.z],
     ['🗼 燈塔', LHD.x + 1.5, LHD.z + 1.5], ['🐴 拴馬樁', RANCH.rail.x - 1.6, RANCH.rail.z + 2.6], ['⚓ 碼頭', DOCK.x0 - 1.2, 0], ['🔥 營火', SPOTS.campfire.x - 1.8, SPOTS.campfire.z + 1.2],
-    ['🧘 瑜伽教室', YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2], ['🧺 野餐', SPOTS.picnic.x + 1.6, SPOTS.picnic.z - 1.4], ['🪢 鞦韆', SPOTS.swing.x + 1.5, SPOTS.swing.z + 2.2], ['🎡 摩天輪', gateOf('wheel').x, gateOf('wheel').z + 1.2], ['🎠 遊樂園', (FAIR.cups.x + FAIR.carousel.x) / 2, FAIR.cotton.z + 1.6], ['☕ 海邊咖啡館', FAIR.cafe.x - 2.4, FAIR.cafe.z]]; }
+    ['🧘 瑜伽教室', YOGA.x - Math.cos(YOGA.a) * 4.2, YOGA.z - Math.sin(YOGA.a) * 4.2], ['🧺 野餐', SPOTS.picnic.x + 2.5, SPOTS.picnic.z - 0.9], ['🪢 鞦韆', SPOTS.swing.x + 1.5, SPOTS.swing.z + 2.2], ['🎡 摩天輪', gateOf('wheel').x, gateOf('wheel').z + 1.2], ['🎠 遊樂園', (FAIR.cups.x + FAIR.carousel.x) / 2, FAIR.cotton.z + 1.6], ['☕ 海邊咖啡館', FAIR.cafe.x - 2.4, FAIR.cafe.z]]; }
+/* 不鋪石頭的地方：野餐墊（3.6 × 3.0）四周多留一點，路繞過去，石頭不會從墊子裡冒出來 */
+const noPave = (x, z, m = 0) => Math.abs(x - SPOTS.picnic.x) < 1.8 + 0.4 + m && Math.abs(z - SPOTS.picnic.z) < 1.5 + 0.4 + m;
 /* 先用直線估計路會經過哪裡（種隨機花草時避開），真正的路蓋好房子之後再用 A* 算 */
 function onPath(x, z, m) { for (const [, tx, tz] of pathDests()) { const ux = tx - HUB.x, uz = tz - HUB.z, L2 = ux * ux + uz * uz, k = Math.max(0, Math.min(1, ((x - HUB.x) * ux + (z - HUB.z) * uz) / L2)); if (Math.hypot(HUB.x + ux * k - x, HUB.z + uz * k - z) < m) return true; } return false; }
 function astar(sx, sz, tx, tz) {
   const C = 0.5, N = Math.ceil(2 * 60 / C), idx = (i, j) => i * N + j, toI = v => Math.round((v + 60) / C), toV = i => i * C - 60;
-  const ok = (i, j) => { const x = toV(j), z = toV(i); return groundH(x, z) > 0.12 && !blocked(x, z, 0.75, CIRCLES, BOXES); };
+  const ok = (i, j) => { const x = toV(j), z = toV(i); return groundH(x, z) > 0.12 && !blocked(x, z, 0.75, CIRCLES, BOXES) && !noPave(x, z); };
   const si = toI(sz), sj = toI(sx), ti = toI(tz), tj = toI(tx), g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), open = [[0, si, sj]]; g[idx(si, sj)] = 0;
   const free = new Uint8Array(N * N); /* 0 未算、1 可走、2 不可走 */ const can = (i, j) => { if (i < 0 || j < 0 || i >= N || j >= N) return false; const k = idx(i, j); if (!free[k]) free[k] = ok(i, j) ? 1 : 2; return free[k] === 1; };
   let it = 0; while (open.length && it++ < 60000) { let bi = 0; for (let q = 1; q < open.length; q++) if (open[q][0] < open[bi][0]) bi = q; const [, i, j] = open.splice(bi, 1)[0];
@@ -656,7 +658,7 @@ async function buildPaths(S, W) { const _t0 = performance.now();
   const stones = [], grid = new Map(), gk = (x, z) => Math.round(x / 0.5) + ',' + Math.round(z / 0.5), near = (x, z) => { const i0 = Math.round(x / 0.5), j0 = Math.round(z / 0.5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get((i0 + a) + ',' + (j0 + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < 0.5) return true; return false; };
   for (const pa of paths) { let k = 0; const P = pa.pts, gap = pa.lane ? 0.66 : 0.62, sd = pa.lane ? 0.2 : 0.22;
     for (let s2 = 0; s2 < P.length - 1; s2++) { const [ax, az] = P[s2], [bx, bz] = P[s2 + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
-      for (let d = 0.3; d < L; d += gap) { const x = ax + ux * d, z = az + uz * d; if (Math.hypot(x - HUB.x, z - HUB.z) < 1.2 || Math.abs(x) < 1.0 && z < 9) continue; k++; const side = k % 2 ? sd : -sd, sx = x - uz * side, sz = z + ux * side; if (near(sx, sz)) continue;
+      for (let d = 0.3; d < L; d += gap) { const x = ax + ux * d, z = az + uz * d; if (Math.hypot(x - HUB.x, z - HUB.z) < 1.2 || Math.abs(x) < 1.0 && z < 9 || noPave(x, z, -0.15)) continue; k++; const side = k % 2 ? sd : -sd, sx = x - uz * side, sz = z + ux * side; if (near(sx, sz)) continue;
         stones.push([sx, sz, k * 1.3, 0.85 + (k % 3) * 0.08]); const key = gk(sx, sz); (grid.get(key) || grid.set(key, []).get(key)).push([sx, sz]); } } }
   await scatter(S, 'round-path-stone-4130f3', stones, { yOff: 0.004 }); /* 每顆石頭貼著地面（山坡、沙灘不會埋進去或浮起來） */
   /* 路燈：大路旁每 15 公尺一盞，離所有的路都至少 1 公尺（不會站在別條路上），兩盞之間至少 6 公尺 */
