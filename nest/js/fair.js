@@ -36,8 +36,16 @@ export async function buildFair(S, W) {
   jobs.push(one(S, 'cotton-candy-cart-b6ab7d', A.cotton.x, A.cotton.z, A.cotton.ry, A.cotton.s).then(o => { F.cotton = o; }));
   jobs.push(one(S, 'kafeneio-25e357', A.cafe.x, A.cafe.z, A.cafe.ry, A.cafe.s).then(o => { if (o) { stopAuto(o); F.cafe = o; } }));
   F.chairs = [];
-  F.tables = []; A.tables.forEach((t, i) => { jobs.push(one(S, 'kafeneio-table-6d2b91', t.x, t.z, 0, 1.15).then(o => { F.tables[i] = o; })); [-1, 1].forEach(sd => { const cz = t.z + sd * 0.62; jobs.push(one(S, 'painted-taverna-chair-f4e97e', t.x, cz, sd > 0 ? Math.PI : 0, 1.0).then(o => { F.chairs[i * 2 + (sd > 0 ? 1 : 0)] = o; })); }); });
-  jobs.push(one(S, 'beach-parasol-fd4530', A.tables[0].x - 1.3, (A.tables[0].z + A.tables[1].z) / 2, 0, 0.9, { col: 0.12 }));
+  /* 小圓桌＋咖啡椅（椅背在 -z）＋每桌一支咖啡陽傘（插在靠海那一側） */
+  F.tables = []; A.tables.forEach((t, i) => { jobs.push(one(S, 'bistro-table-877a6d', t.x, t.z, 0, 1.0).then(o => { F.tables[i] = o; })); [-1, 1].forEach(sd => { const cz = t.z + sd * 0.62; jobs.push(one(S, 'bistro-chair-7c354d', t.x, cz, sd > 0 ? Math.PI : 0, 1.0).then(o => { F.chairs[i * 2 + (sd > 0 ? 1 : 0)] = o; })); });
+    jobs.push(one(S, 'cafe-parasol-61a313', t.x - 0.95, t.z, 0, 0.78, { col: 0.12 })); });
+  /* 咖啡館擴充：吧台的甜點櫃＋咖啡機、門口的冰淇淋櫃、柱子上的黑板菜單、拱門下的吊盆、兩邊的橄欖盆栽 */
+  const pY = 0.71; /* 拱廊地板高 */
+  jobs.push(one(S, 'pastry-display-case-8bcce5', -35.8, 16.0, -Math.PI / 2, 0.62, { y: pY }).then(async o => { if (!o) return; F.pastry = o; const top = topAt(o, -35.75, 16.0); if (top != null) await one(S, 'espresso-machine-a2db84', -35.7, 16.1, -Math.PI / 2, 0.5, { y: top }); }));
+  jobs.push(one(S, 'gelato-display-freezer-07eb8f', -37.6, 19.9, -Math.PI / 2, 0.72, { col: 0.5 }));
+  jobs.push(one(S, 'chalkboard-menu-board-a24d9d', -36.86, 16.0, -Math.PI / 2, 0.62, { y: pY - 0.2 }));
+  [14.6, 17.4].forEach(z => jobs.push(one(S, 'hanging-plant-basket-66a002', -37.0, z, 0, 0.55, { y: pY - 0.45 })));
+  [[-37.4, 12.3], [-37.4, 21.0]].forEach(([x, z]) => jobs.push(one(S, 'potted-olive-tree-7eee05', x, z, 0.5, 0.7, { col: 0.35 })));
   jobs.push(one(S, 'rock-pool-937f01', A.pool.x, A.pool.z, 0.4, A.pool.s).then(o => { if (o) F.pool = o; }));
   /* 碰撞：遊樂設施整台圍起來（上下車用跳的，跟彈跳床一樣），其他照模型形狀（world.js 的 solidify） */
   CIRCLES.push([A.cups.x, A.cups.z, 6 * A.cups.s + 0.1], [A.carousel.x, A.carousel.z, 4.95 * A.carousel.s + 0.1], [A.pool.x, A.pool.z, 0.62 * A.pool.s]);
