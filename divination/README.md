@@ -65,3 +65,7 @@ python3 divination/build.py      # 由 src.html + css/ + data/ 產生 index.html
 ## 拜訪人次
 
 頁首中間顯示累計與今日人次（每支手機每天記一次）。後端是 `functions/api/visit.js`（Cloudflare Pages Function），資料存在 Cloudflare D1，綁定名稱 `DB`，只存日期與次數兩欄，第一次呼叫會自動建表；累計人次從 1800 起算（`BASE` 常數）。尚未綁定資料庫時 API 回 503，App 端自動隱藏人次。
+
+## 版本顯示
+
+每一頁最下方顯示「靈犀 版本 X・M 月 D 日更新」（取 `changes.json` 最上面一筆的 `n` 與 `d`），點一下看最近的更新紀錄；「AA 顯示與設定」有「關於靈犀」卡，可看更新紀錄、一鍵檢查更新（比對伺服器上的 `changes.json`，有新版就跳出更新視窗，否則顯示「已經是最新版本」）。
