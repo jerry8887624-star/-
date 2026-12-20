@@ -1871,6 +1871,11 @@ body.tabhide .tcap{bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .nav-visits.c1 .v1,.nav-visits.c2 .v2{display:none}
 .lt-visits{align-self:flex-start;margin-bottom:6px}.lt-visits[hidden]{display:none}
+/* 版本顯示：頁尾與設定面板 */
+.foot.appver{margin-top:-6px}
+.verbtn{appearance:none;background:none;border:0;padding:6px 10px;margin:0 auto;display:inline-block;font:inherit;font-size:12.5px;color:var(--muted);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--muted) 45%,transparent);text-underline-offset:3px;cursor:pointer;min-height:32px;font-variant-numeric:tabular-nums}
+.verbtn:focus-visible{outline:2px solid var(--tint);outline-offset:2px;border-radius:6px}
+.about .num{font-variant-numeric:tabular-nums;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -1992,6 +1997,7 @@ setTimeout(function(){if(!window.__gxBooted&&window.__gxBail)window.__gxBail('�
     <section class="view" id="v-hehun" hidden></section>
     <section class="view" id="v-zeri" hidden></section>
     <p class="foot">命理是看清自己的一面鏡子，結果僅供參考；重大決定請回到現實條件綜合判斷。</p>
+    <p class="foot appver"><button type="button" class="verbtn" data-act="verlog" id="appVer"></button></p>
   </main>
 </div>
 
@@ -6580,7 +6586,7 @@ addEventListener('resize',fitSoon);
 function fsSheetBody(){const o=fsGet(),th=store.get('gx_theme','auto');return `${canInstall()?`<div class="card stack"><div class="row between" style="gap:10px"><div><b>加到手機主畫面</b><p class="small muted" style="margin:2px 0 0">像 App 一樣一點就開，也能離線使用</p></div><button type="button" class="btn sm primary" data-act="install">${instEvt?'安裝':'教我'}</button></div></div>`:''}<div class="card stack"><div class="f"><span>外觀</span><div class="seg" role="group" aria-label="外觀">${[['auto','跟隨系統'],['light','淺色'],['dark','深色']].map(([v,n])=>`<button type="button" data-theme-v="${v}" aria-pressed="${th===v}">${n}</button>`).join('')}</div></div></div><details class="card stack mvcard"><summary><b>搬家碼</b><span class="small muted">　把資料搬到另一個網址或另一支手機</span></summary><div class="stack" style="margin-top:8px">
     <button type="button" class="btn sm" data-mvexp>複製我的搬家碼</button>
     <label class="f" for="mvIn">貼上搬家碼<textarea id="mvIn" rows="3" placeholder="從舊網址或另一支手機複製的搬家碼"></textarea></label>
-    <button type="button" class="btn sm primary" data-mvimp>匯入</button></div></details><div class="card stack"><label class="toggle"><input type="checkbox" id="simpleT"${simple?' checked':''}><span class="sw-ui" aria-hidden="true"></span><span><b>簡易模式</b><br><span class="small muted">只留今日運勢、求籤、全家三大功能，字更大、更好按</span></span></label></div><div class="card stack">
+    <button type="button" class="btn sm primary" data-mvimp>匯入</button></div></details><div class="card stack about"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><b>關於靈犀</b><p class="small muted" style="margin:2px 0 0">目前版本 <b class="num" id="aboutVer">${CHANGES[0].n}</b>${verDate()?`・${verDate()}更新`:''}</p></div><div class="row" style="gap:8px"><button type="button" class="btn sm ghost" data-act="verlog">看更新紀錄</button><button type="button" class="btn sm" data-act="vercheck">檢查更新</button></div></div></div><div class="card stack"><label class="toggle"><input type="checkbox" id="simpleT"${simple?' checked':''}><span class="sw-ui" aria-hidden="true"></span><span><b>簡易模式</b><br><span class="small muted">只留今日運勢、求籤、全家三大功能，字更大、更好按</span></span></label></div><div class="card stack">
     <div class="fs-preview"><span class="eyebrow">預覽</span><b>今天整體平穩，財運最好。</b><p>子時 23–01　宜：祭祀、會親友</p></div>
     <div class="f"><span>文字大小</span><div class="seg fs-seg" role="group" aria-label="文字大小">${FS_STEPS.map(([z,n])=>`<button type="button" data-fs="${z}" aria-pressed="${o.z===z}">${n}</button>`).join('')}</div></div>
     <div class="f"><span>動態效果</span><div class="seg" role="group" aria-label="動態效果">${[['full','完整動效'],['low','簡化動效']].map(([v,n])=>`<button type="button" data-motion="${v}" aria-pressed="${store.get('gx_motion','full')===v}">${n}</button>`).join('')}</div></div>
@@ -6729,6 +6735,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.calm){const n=new Date(),c=lnCal||{y:n.getFullYear(),m:n.getMonth()};const d=new Date(c.y,c.m+(+t.dataset.calm),1);lnCal={y:d.getFullYear(),m:d.getMonth()};const k=$('#dcalCard');if(k)k.innerHTML=`<div class="row between"><h3 class="h3">流日月曆</h3><span class="small muted">點日期看當天運勢</span></div>${dayCalHtml()}`;return}
   if(t.dataset.dday){daySheet(t.dataset.dday);return}
   if(t.dataset.act==='report')return openReport();
+  if(t.dataset.act==='verlog'){const had=layers.length;closeLayer();setTimeout(verLog,had?250:0);return}
+  if(t.dataset.act==='vercheck')return verCheck(t);
   if(t.dataset.mhm){mhQ=($('#mhQ')?.value||mhQ).trim();mhMode=t.dataset.mhm;mhRes=null;renderMeihua();return}
   if(t.dataset.act==='cmpon'){cmpStart();return}
   if(t.dataset.act==='cmpoff'){const q=cmpQm;cmpStop();q?renderQimen():renderFengshui();return}
@@ -7036,6 +7044,18 @@ function setTheme(v,re=true){const r=document.documentElement;if(re){r.classList
 /* ---------- 版本更新：提醒更新、更新後介紹新內容 ---------- */
 // 每次發布把新的一筆加在最前面；v 不同就會在使用者更新後跳出介紹
 const CHANGES=[
+ {
+  "v": "2026.12.20",
+  "n": "1.30",
+  "d": "12 月 20 日",
+  "items": [
+   [
+    "看得到版本了",
+    "每一頁最下方和「AA 顯示與設定」都會顯示目前的版本，朋友問你用哪一版，一看就知道；也能一鍵檢查更新、看更新紀錄。",
+    null
+   ]
+  ]
+ },
  {
   "v": "2026.12.18",
   "n": "1.29",
@@ -7741,7 +7761,7 @@ const APP_VER=CHANGES[0].v;
 // 更新內容彈窗：pre＝偵測到新版、尚未更新（立即更新／稍後更新）；post＝已經是新版（開始使用）
 function updModal(list,mode){
   if($('#updm'))return;
-  const top=list[0], items=list.flatMap(c=>c.items).slice(0,6);
+  const top=list[0], items=list.flatMap(c=>c.items).filter((x,i,a)=>a.findIndex(y=>y[0]===x[0])===i).slice(0,6); // 同標題只列一次（例如連續兩版都寫「優化改名系統」）
   const m=document.createElement('div');m.id='updm';m.className='updm';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','updmT');
   m.innerHTML=`<div class="updm-scrim"></div><div class="updm-box">
     <div class="updm-card"><svg class="updm-orn" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><path d="M-10 70 C60 10 160 -6 310 40" fill="none"/><path d="M-10 92 C80 40 190 26 310 64" fill="none"/><circle cx="246" cy="40" r="10" fill="none"/><circle cx="58" cy="42" r="2.6"/></svg>
@@ -7763,6 +7783,16 @@ function maybeNews(){
   const i=CHANGES.findIndex(c=>c.v===seen), list=(i<0?CHANGES.slice(0,1):CHANGES.slice(0,i)).slice(0,3);if(!list.length)return;
   updModal(list,'post');
 }
+// 版本顯示：給使用者與朋友對照「現在用的是哪一版」
+const verText=()=>`靈犀 版本 ${CHANGES[0].n}`, verDate=()=>CHANGES[0].d||'';
+function verLog(){updModal(CHANGES.slice(0,3),'post')}
+async function verCheck(btn){
+  if(btn){btn.disabled=true;btn.textContent='檢查中…'}
+  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update()}catch(e){}
+  let newer=false;try{const r=await fetch('changes.json?t='+Date.now(),{cache:'no-store'});const all=await r.json();newer=!!all[0]&&all[0].v!==APP_VER}catch(e){}
+  if(btn){btn.disabled=false;btn.textContent='檢查更新'}
+  if(newer){closeLayer();setTimeout(showUpdate,250)}else toast(`已經是最新版本 ${CHANGES[0].n}`,'check');
+}
 // 偵測到新版：先讀新版的更新紀錄，列出這次多了什麼
 async function showUpdate(){
   if($('#updm')||$('#upd'))return;
@@ -7779,6 +7809,7 @@ function regSW(){if(!('serviceWorker' in navigator)||inFrame||!(location.protoco
 
 /* ---------- 啟動 ---------- */
 function boot(){
+  {const v=$('#appVer');if(v){v.textContent=`${verText()}${verDate()?`・${verDate()}更新`:''}`;v.setAttribute('aria-label',`${verText()}，點一下看更新紀錄`)}}
   {const th=store.get('gx_theme','auto');if(th!=='auto')setTheme(th,false)}
   document.documentElement.classList.toggle('simple',simple);document.documentElement.classList.toggle('lowmo',store.get('gx_motion','full')==='low');
   spReady=true;

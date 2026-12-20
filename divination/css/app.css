@@ -1837,3 +1837,8 @@ body.tabhide .tcap{bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .nav-visits.c1 .v1,.nav-visits.c2 .v2{display:none}
 .lt-visits{align-self:flex-start;margin-bottom:6px}.lt-visits[hidden]{display:none}
+/* 版本顯示：頁尾與設定面板 */
+.foot.appver{margin-top:-6px}
+.verbtn{appearance:none;background:none;border:0;padding:6px 10px;margin:0 auto;display:inline-block;font:inherit;font-size:12.5px;color:var(--muted);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--muted) 45%,transparent);text-underline-offset:3px;cursor:pointer;min-height:32px;font-variant-numeric:tabular-nums}
+.verbtn:focus-visible{outline:2px solid var(--tint);outline-offset:2px;border-radius:6px}
+.about .num{font-variant-numeric:tabular-nums;color:var(--ink)}
