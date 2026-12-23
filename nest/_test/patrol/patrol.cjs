@@ -25,7 +25,7 @@ const SKIP = ['door', 'exit'];
 const QUIET = ['ball']; /* 反應是畫面上的動作、不跳提示（踢球：球會飛出去） */
 const NO_PRESS = ['wardrobe', 'mailbox', 'fridge', 'santa', 'tree', 'gh', 'puzzle'];
 const ONE_USE = ['bike', 'desk', 'guitarIn']; const ONE_ACT = { guitarIn: 'guitar' }; /* 只能一個人用：雙人模式時第 2 位要讓出來（跳「正在用」提示、不進活動） */
-const LONG_EXIT = ['snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse', 'cups', 'wheel', 'carousel']; /* 水上、騎馬、遊樂設施：離開要先回到岸上／下馬／到站，給比較久 */
+const LONG_EXIT = ['dive', 'snorkel', 'kayak', 'sup', 'raft', 'swim', 'horse', 'cups', 'wheel', 'carousel']; /* 水上、騎馬、遊樂設施：離開要先回到岸上／下馬／到站，給比較久 */
 const FAR_M = 60; /* 路線超過這麼多公尺才算太遠（用路線長度判斷，不用秒數：測試用的瀏覽器畫面張數很低，走路會比真的手機慢很多） */
 
 /* ---------- 本機伺服器：沒開就自己開 ---------- */

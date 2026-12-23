@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
-import { TENT, setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, DIVE, DIVE_DECK, DIVE_SPOTS, seabed, tickDeep, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
+import { TENT, setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, DIVE, DIVE_DECK, DIVE_SPOTS, seabed, tickDeep, XMAS, COVE, VLG, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
@@ -693,6 +693,18 @@ const SP = [
   { id: 'campfire', sc: 'out', x: SPOTS.campfire.x - 1.8, z: SPOTS.campfire.z, r: 2.6, icon: '🔥', name: '營火', run: actCampfire },
   { id: 'picnic', sc: 'out', x: SPOTS.picnic.x, z: SPOTS.picnic.z + 1.6, icon: '🧺', name: '野餐', run: actPicnic },
   { id: 'sunbathe', sc: 'out', x: SPOTS.sunbathe.x, z: SPOTS.sunbathe.z - 1.6, icon: '🏖️', name: '曬太陽', run: actSunbathe },
+  { id: 'xtree', sc: 'out', x: XMAS[0][1], z: XMAS[0][2] + 2.1, r: 1.6, icon: '🎄', name: '聖誕樹許願', run: () => useXmas('tree'), hide: () => !xmasSeason() },
+  { id: 'cocoa', sc: 'out', x: XMAS[2][1] - 0.9, z: XMAS[2][2] + 1.9, r: 1.5, icon: '☕', name: '熱可可攤', run: () => useXmas('cocoa'), hide: () => !xmasSeason() },
+  { id: 'xmail', sc: 'out', x: XMAS[8][1] - 0.3, z: XMAS[8][2] + 1.1, r: 1.3, icon: '💌', name: '寫信給聖誕老公公', run: () => useXmas('mail'), hide: () => !xmasSeason() },
+  { id: 'helm', sc: 'out', x: COVE.wheel.x + 0.9, z: COVE.wheel.z, r: 1.3, icon: '☸️', name: '海盜船舵', run: () => useCove('helm') },
+  { id: 'cannon', sc: 'out', x: COVE.cannon.x + 1.3, z: COVE.cannon.z, r: 1.3, icon: '💥', name: '放禮炮', run: () => useCove('cannon') },
+  { id: 'parrot', sc: 'out', x: COVE.parrot.x + 0.9, z: COVE.parrot.z + 0.4, r: 1.2, icon: '🦜', name: '跟鸚鵡說話', run: () => useCove('parrot') },
+  { id: 'apple', sc: 'out', x: VLG.apple1.x + 1.4, z: VLG.apple1.z + 0.6, r: 1.4, icon: '🍎', name: '摘蘋果', run: () => useVillage('apple') },
+  { id: 'honey', sc: 'out', x: VLG.hive.x + 1.1, z: VLG.hive.z, r: 1.3, icon: '🍯', name: '蜂箱', run: () => useVillage('honey') },
+  { id: 'library', sc: 'out', x: VLG.lib.x, z: VLG.lib.z - 0.9, r: 1.2, icon: '📚', name: '小書箱', run: () => useVillage('book') },
+  { id: 'fount', sc: 'out', x: VLG.fount.x, z: VLG.fount.z - 0.9, r: 1.2, icon: '💧', name: '飲水機', run: () => useVillage('drink') },
+  { id: 'band', sc: 'out', x: VLG.band.x, z: VLG.band.z - 3.1, r: 1.8, icon: '🎺', name: '海邊音樂亭', run: () => useVillage('band') },
+  { id: 'kiosk', sc: 'out', x: VLG.kiosk.x, z: VLG.kiosk.z - 1.8, r: 1.5, icon: '🥥', name: '海灘小賣亭', run: () => useVillage('kiosk') },
   { id: 'dive', sc: 'out', x: DIVE.boat.x - 1.2, z: DOCK.z0 + 0.55, r: 1.8, icon: '🤿', name: '搭船出海潛水', run: actDive }, /* 牌子在碼頭上（走得到），船停在碼頭北邊 */
   { id: 'snorkel', sc: 'out', x: REEF.entry.x - Math.cos(REEF.a) * 1.4, z: REEF.entry.z - Math.sin(REEF.a) * 1.4, r: 2, icon: '🤿', name: '浮潛（珊瑚礁）', run: () => actSnorkel() }, /* 標籤在沙灘上（走得到），從水邊下水 */
   { id: 'wade', sc: 'out', x: WADE.x - Math.cos(WADE.a) * 1.2, z: WADE.z - Math.sin(WADE.a) * 1.2, r: 2, icon: '🌊', name: '踩浪花', run: actWade },
@@ -1623,10 +1635,10 @@ function canCook(r) { return Object.entries(r[3]).every(([k, n]) => pantryCount(
 /* 還差哪些材料（照食譜順序） */
 const lackOf = r => Object.entries(r[3]).filter(([k, n]) => pantryCount(k) < n).map(([k, n]) => ({ k, n: n - pantryCount(k) }));
 /* 材料去哪裡拿：[地點 id, 怎麼說] */
-const FOOD_SRC = { 雞蛋: ['coop', '雞舍撿雞蛋'], 牛奶: ['pasture', '牧場擠牛奶'], 草莓: ['field', '小農田種草莓'], 番茄: ['field', '小農田種番茄'], 南瓜: ['field', '小農田種南瓜'], 檸檬: ['lemon', '檸檬樹摘檸檬'], 魚: ['fishing', '碼頭釣魚'] };
+const FOOD_SRC = { 雞蛋: ['coop', '雞舍撿雞蛋'], 牛奶: ['pasture', '牧場擠牛奶'], 草莓: ['field', '小農田種草莓'], 番茄: ['field', '小農田種番茄'], 南瓜: ['field', '小農田種南瓜'], 檸檬: ['lemon', '檸檬樹摘檸檬'], 蘋果: ['apple', '蘋果樹摘蘋果'], 蜂蜜: ['honey', '蜂箱取蜂蜜'], 魚: ['fishing', '碼頭釣魚'] };
 for (const f of EDIBLE) FOOD_SRC[f] = ['fishing', `碼頭釣${f}`];
 function useIngredients(r) { const P = st.pantry; for (const [k, n] of Object.entries(r[3])) { let left = n; if (k === '魚') { for (const f of EDIBLE.filter(n => n !== '愛心魚')) while (left > 0 && P[f] > 0) { P[f]--; left--; } } else P[k] -= n; } save(); }
-const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 南瓜: '🎃', 檸檬: '🍋', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡', 夜光魷魚: '🦑', 櫻花蝦: '🦐', 飛魚: '🐟', 秋刀魚: '🐟', 寒鰤: '🐟' };
+const FOOD_ICON = { 草莓: '🍓', 番茄: '🍅', 牛奶: '🥛', 雞蛋: '🥚', 魚: '🐟', 鮪魚: '🐟', 小章魚: '🐙', 愛心魚: '💗', 南瓜: '🎃', 檸檬: '🍋', 蘋果: '🍎', 蜂蜜: '🍯', 小丑魚: '🐠', 藍色倒吊: '🐟', 黃金鯛: '🐡', 夜光魷魚: '🦑', 櫻花蝦: '🦐', 飛魚: '🐟', 秋刀魚: '🐟', 寒鰤: '🐟' };
 function pantryText() { const P = st.pantry || {}, list = Object.entries(P).filter(([, n]) => n > 0); return list.length ? list.map(([k, n]) => `${FOOD_ICON[k] || '🍽️'}${k}×${n}`).join('　') : '空空的（釣魚帶回家、去雞舍撿雞蛋、小農田種菜）'; }
 function actCook() {
   const p = me(), q = you(); seat(p, 4.9, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); p.y = null; seat(q, 3.8, 0, FURN.cook.z + 0.75, Math.PI, 'stand'); q.y = null; // 站在流理台前：一個顧爐子、一個在水槽邊洗菜
@@ -3929,7 +3941,10 @@ async function drawSeason() {
   if (want) {
     const g = new THREE.Group(), put = async (k, x, z, ry = 0, s = 1) => { const m = await load(k); if (!m) return; const o = cloneModel(m); o.position.set(x, standH(x, z), z); o.rotation.y = ry; o.scale.setScalar(s); g.add(o); return o; };
     await Promise.all([put('xmas-fir-tree', -8.4, 2.2, 0.4, 1), put('garland-lamp-post-af02f0', -1.5, -2.2, 0, 0.7), put('garland-lamp-post-af02f0', 1.5, -2.2, 0, 0.7)]); /* 路中間的拐杖糖柱拿掉了（太擠、會穿過去） */
-    SEASON.circ = [[-8.4, 2.2, 0.55], [-1.5, -2.2, 0.15], [1.5, -2.2, 0.15]]; CIRCLES.push(...SEASON.circ); delete grids.out;
+    /* 東邊的聖誕小村：大聖誕樹、市集攤、熱可可攤、拐杖糖拱門、雪堡、發光麋鹿、聖誕信箱、雪人、雙人雪橇 */
+    await Promise.all(XMAS.map(([k, x, z, ry, sc]) => put(k, x, z, ry, sc)));
+    SEASON.circ = [[-8.4, 2.2, 0.55], [-1.5, -2.2, 0.15], [1.5, -2.2, 0.15], ...XMAS.filter(a => a[5]).map(([, x, z, , , r]) => [x, z, r]),
+      ...[-1, 1].map(k => [XMAS[3][1] + Math.cos(XMAS[3][3]) * 1.3 * k, XMAS[3][2] - Math.sin(XMAS[3][3]) * 1.3 * k, 0.2])]; CIRCLES.push(...SEASON.circ); delete grids.out; /* 拱門只擋兩根柱子，中間走得過去 */
     OUT.add(g); SEASON.out = g; if (IN) await seasonIn();
   }
   SEASON.loading = false; tickSanta(0, true);
@@ -4136,6 +4151,40 @@ function actLemon() {
 function useWell() { const p = me(); p.ry = Math.atan2(FARM.well.x - p.x, FARM.well.z - p.z); p.av.emote('interact', 1.6); setTimeout(() => sfx('water'), 600); setTimeout(() => burst('star', new THREE.Vector3(FARM.well.x, LAND_Y + 1, FARM.well.z), 6, 0.3), 700);
   toast(pick(['🪣 打了一桶清涼的井水', '🪣 往井裡看，看到兩個人的倒影', '🪣 對著井說了一句悄悄話，聲音繞了一圈回來'])); if (st.wellDay !== st.day) { st.wellDay = st.day; addLove(1); } }
 
+// ================= 聖誕小村、海盜小灣、村莊生活的小互動 =================
+/* 一天一次的好感度：key 記在 st.useDay */
+function dayOnce(k) { st.useDay = st.useDay?.d === st.day ? st.useDay : { d: st.day, k: [] }; if (st.useDay.k.includes(k)) return false; st.useDay.k.push(k); return true; }
+function faceTo(c, x, z) { if (c && !c.ghost && !c.remote) c.ry = Math.atan2(x - c.x, z - c.z); }
+const bothEmote = (e, t = 1.4) => { me().av.emote(e, t); const q = you(); if (duo() && !q.remote && !q.ghost) setTimeout(() => q.av.emote(e, t), 300); };
+function useXmas(k) {
+  const two = duo(), X = { tree: XMAS[0], cocoa: XMAS[2], mail: XMAS[8] }[k]; faceTo(me(), X[1], X[2]);
+  if (k === 'tree') { bothEmote('shy'); sfx('chime'); burst('star', new THREE.Vector3(X[1], LAND_Y + 3.2, X[2]), 12, 1.2); toast(pick(['🎄 閉上眼睛許了一個願：明年也要一起過聖誕', '🎄 樹上的燈一閃一閃，好像聽到了', two ? '🎄 偷看了一下對方許的願…被發現了' : '🎄 許願明年聖誕節不是一個人看這棵樹'])); if (dayOnce('xtree')) addLove(two ? 2 : 1, two ? '在聖誕樹下一起許願' : null, 'xtree'); return; }
+  if (k === 'cocoa') { if ((st.coins || 0) < 8) return toast('🪙 小島幣不夠，一杯熱可可要 8 枚'); st.coins -= 8; save(); updateChips(); sfx('coin'); bothEmote('eat'); setTimeout(() => burst('heart', headPos(me(), 1.5), 4), 600); toast(pick(['☕ 熱可可上面還有棉花糖，暖到手心', '☕ 吹了好久才敢喝一口', two ? '☕ 嘴邊沾了一圈巧克力，被對方笑' : '☕ 捧著熱可可看遠方的燈'])); if (dayOnce('cocoa')) { addLove(two ? 2 : 1, two ? '一起喝熱可可' : null, 'cocoa'); if (!st.cocoaEver) { st.cocoaEver = 1; addMemo('☕', two ? '在聖誕小村一起喝熱可可' : '在聖誕小村喝熱可可'); } } return; }
+  if (k === 'mail') { me().av.emote('interact', 1.4); sfx('book'); toast(pick(['💌 把願望寫好、投進信箱：「希望另一半每天都笑」', '💌 寫了一封信給聖誕老公公，偷偷多寫了一行', '💌 信箱裡傳來叮的一聲，好像收到了'])); if (dayOnce('xmail')) { addLove(1); if (!st.xmailEver) { st.xmailEver = 1; addMemo('💌', '寫了一封信給聖誕老公公'); } } }
+}
+function useCove(k) {
+  const two = duo(), C = COVE;
+  if (k === 'helm') { faceTo(me(), C.wheel.x, C.wheel.z); me().av.emote('interact', 1.6); const w = W?.shipWheel; if (w) { let t = 0; const r0 = w.rotation.z; const f = () => { t += 1 / 60; w.rotation.z = r0 + Math.sin(t * 4) * 0.9 * (1 - t / 1.6); if (t < 1.6) requestAnimationFrame(f); else w.rotation.z = r0; }; f(); }
+    sfx('wood'); toast(pick(['☸️ 船長上任！往夕陽的方向前進～', '☸️ 轉了好幾圈，船還是停在沙灘上', two ? '☸️ 「大副，看到寶藏島了嗎？」「看到你了。」' : '☸️ 對著海大喊：「起錨！」'])); if (dayOnce('helm')) addLove(1); return; }
+  if (k === 'cannon') { faceTo(me(), C.cannon.x - 3, C.cannon.z); me().av.emote('cheer', 1.2); sfx('boom'); const o = W?.cannon; const p = new THREE.Vector3(C.cannon.x - 1.2, LAND_Y + 0.6, C.cannon.z);
+    burst('star', p, 8, 0.3); setTimeout(() => burst(two ? 'heart' : 'star', new THREE.Vector3(C.cannon.x - 9, 6, C.cannon.z), 18, 2.2), 700); if (o) { let t = 0; const x0 = o.position.x; const f = () => { t += 1 / 60; o.position.x = x0 + Math.max(0, 0.25 - t) * 0.8; if (t < 0.4) requestAnimationFrame(f); else o.position.x = x0; }; f(); }
+    toast(pick(['💥 砰！海上開出一朵煙火', '💥 禮炮打出去，鸚鵡嚇到跳起來', two ? '💥 一起放了一發愛心禮炮 💕' : '💥 對著大海放了一發禮炮'])); if (dayOnce('cannon')) addLove(1); return; }
+  if (k === 'parrot') { faceTo(me(), C.parrot.x, C.parrot.z); me().av.emote('wave', 1.2); sfx('pop'); const n = st.names || [], other = n[1 - myIdx()] || '另一半', mine = n[myIdx()] || '你';
+    const a = W?.parrot; if (a?.o) { let t = 0; const y0 = a.o.position.y; const f = () => { t += 1 / 60; a.o.position.y = y0 + Math.abs(Math.sin(t * 9)) * 0.12 * (1 - t); if (t < 1) requestAnimationFrame(f); else a.o.position.y = y0; }; f(); }
+    toast(pick([`🦜「${mine}愛${other}！${mine}愛${other}！」`, '🦜「寶藏！寶藏！」', `🦜「${other}好可愛～嘎！」`, '🦜「親一個！親一個！」', '🦜 歪著頭看你，然後學你嘆氣'])); if (dayOnce('parrot')) addLove(1); }
+}
+function useVillage(k) {
+  const two = duo(), V = VLG;
+  if (k === 'apple') { faceTo(me(), V.apple1.x, V.apple1.z); me().av.emote('pickup', 1.2); sfx('pop'); const got = dayOnce('apple'); if (got) { addFood('蘋果', 2); } toast(got ? '🍎 摘了兩顆紅紅的蘋果（放進冰箱了）' : pick(['🍎 今天的蘋果都摘過了，明天再來', '🍎 樹上還有幾顆青的，再等等'])); if (got) addLove(1); return; }
+  if (k === 'honey') { faceTo(me(), V.hive.x, V.hive.z); me().av.emote('interact', 1.4); const got = dayOnce('honey'); if (got) { addFood('蜂蜜', 1); } toast(got ? '🍯 小心地取了一罐蜂蜜，蜜蜂沒有生氣' : pick(['🐝 蜜蜂嗡嗡嗡地飛來飛去', '🐝 今天的蜂蜜取過了，讓蜜蜂休息一下'])); if (got) addLove(1); return; }
+  if (k === 'book') { faceTo(me(), V.lib.x, V.lib.z); me().av.emote('interact', 1.4); sfx('book'); const d = W?.libDoor; if (d) { let t = 0; const f = () => { t += 1 / 60; d.rotation.y = Math.sin(Math.min(1, t / 1.4) * Math.PI) * -1.3; if (t < 1.4) requestAnimationFrame(f); else d.rotation.y = 0; }; f(); }
+    toast(pick(['📚 借了一本《小王子》：「是你在玫瑰花上花的時間，讓你的玫瑰變得重要。」', '📚 書裡夾著一張不知道誰留的紙條：「今天也要好好的」', '📚 借了一本食譜，想做給對方吃', '📚 放了一本自己看完的書進去，換一本走', '📚 翻到一句：「我愛你，不是因為你是誰，而是因為和你在一起時，我是誰。」'])); if (dayOnce('book')) addLove(1); return; }
+  if (k === 'drink') { faceTo(me(), V.fount.x, V.fount.z); me().av.emote('eat', 1.2); sfx('water'); toast(pick(['💧 喝了一口，好冰好甜', two ? '💧 對方按水，水噴到臉上了' : '💧 水噴得太高，噴到鼻子']));
+    return; }
+  if (k === 'band') { faceTo(me(), V.band.x, V.band.z); bothEmote('dance', 2.4); sfx('chime'); for (let i = 0; i < 3; i++) setTimeout(() => burst('note', new THREE.Vector3(V.band.x + rand(-1.5, 1.5), LAND_Y + 2.2, V.band.z + rand(-1.5, 1.5)), 4, 0.6), i * 500); toast(pick(['🎺 音樂亭傳來輕快的手風琴，忍不住跳起來', two ? '🎺 牽著手轉了一圈，差點撞到柱子' : '🎺 一個人跟著音樂晃來晃去', '🎺 海風加上音樂，今天好浪漫'])); if (dayOnce('band')) addLove(two ? 2 : 1, two ? '在海邊音樂亭跳舞' : null, 'band'); return; }
+  if (k === 'kiosk') { if ((st.coins || 0) < 6) return toast('🪙 小島幣不夠，一杯要 6 枚'); faceTo(me(), V.kiosk.x, V.kiosk.z); st.coins -= 6; save(); updateChips(); sfx('coin'); bothEmote('eat'); toast(pick(['🥥 插著吸管的椰子水，好清爽', '🍹 點了一杯百香果冰沙，酸酸甜甜', two ? '🥥 一顆椰子兩根吸管' : '🧊 買了一支冰棒，邊走邊吃'])); if (dayOnce('kiosk')) addLove(1); }
+}
+
 // ================= 地中海小教堂：一起敲鐘、門口許下約定、燭光晚餐 =================
 function chapelDoor() { const d = W?.chapel?.getObjectByName('door'); if (!d) return { x: 999, z: 999 }; const p = d.getWorldPosition(new THREE.Vector3()), a = CHAPEL.ry; return { x: p.x + Math.sin(a) * 1.3, z: p.z + Math.cos(a) * 1.3 }; }
 function actBell() {
@@ -4289,7 +4338,7 @@ function showDiveMarks(on) {
 function actDive() {
   const B = W.diveBoat; if (!B) return toast('潛水船還沒準備好');
   const two = duo(), mine = diveSlot(), cs = () => localChars().filter(c => !c.ghost), slotOf = c => c === me() ? mine : 1 - mine;
-  const L = pathLen(); let phase = 'board', pt = 0, k = 0, air = DIVE_AIR, got = 0, lastKey = '', bub = 0, roll = null;
+  const L = pathLen(); let phase = 'board', pt = 0, k = 0, quit = false, air = DIVE_AIR, got = 0, lastKey = '', bub = 0, roll = null;
   const t0 = () => performance.now() / 1000;
   B.userData.busy = true;
   /* 上船：從碼頭邊跳下去，站到前甲板 */
@@ -4324,7 +4373,7 @@ function actDive() {
     near: () => phase === 'swim' || phase === 'down' || phase === 'rise' ? 0.85 : phase === 'sail' || phase === 'home' || phase === 'jump' ? 1.4 : 0.9,
     camFloor: (x, z) => DV.under ? seabed(x, z) + 0.5 : standH(x, z) + 0.6,
     camSpeed: () => phase === 'swim' ? 4 : 2.5,
-    noExit: () => { if (phase === 'board' || phase === 'gear') return false; if (phase === 'swim') { up(); return '先慢慢浮上去喔'; } if (phase === 'sail') return '船已經開出去了，到浮標再下水吧'; return phase === 'home' ? '船要先開回碼頭喔' : '等一下下'; },
+    noExit: () => { if (phase === 'board' || phase === 'gear') return false; if (phase === 'swim') { up(); return '先慢慢浮上去喔'; } if (phase === 'sail') { phase = 'home'; pt = 0; cs().forEach(c => diveGear(c, false)); btns(); return '好，船掉頭開回碼頭'; } if (phase === 'jump' || phase === 'down') { quit = true; return '一到水底就浮上去'; } return phase === 'home' ? '船正在開回碼頭' : '等一下下'; }, /* 半路按離開：船掉頭；已經下水：馬上浮上去 */
     btns: [],
     update(dt) {
       if (walkingIn()) return; pt += dt; const t = t0(), list = cs();
@@ -4334,7 +4383,7 @@ function actDive() {
       if (phase === 'jump') { boatAt(B, 1, t); const f = Math.min(1, pt / 0.9);
         roll.forEach(({ c, d, sx, sz }) => { c.x = d.x + sx * 1.3 * f; c.z = d.z + sz * 1.3 * f; c.y = d.y + Math.sin(f * Math.PI) * 0.5 - f * (d.y + 0.6); c.tilt = f * 2.6 * (slotOf(c) ? -1 : 1); });
         if (pt > 0.85 && !roll.done) { roll.done = 1; list.forEach(c => { splash(new THREE.Vector3(c.x, 0.02, c.z), 18, null, 1.2); c.tilt = 0; }); sfx('splash'); dive(); } return; }
-      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; pt = 0; lastKey = '-'; btns(); msg(`到海底了！用搖桿游，找找今天藏在海底的寶物（${diveMarks.length} 個）。氣瓶可以用 4 分鐘。`); } return; }
+      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(`到海底了！用搖桿游，找找今天藏在海底的寶物（${diveMarks.length} 個）。氣瓶可以用 4 分鐘。`); } return; }
       if (phase === 'swim') {
         air -= dt; if (air <= 0) { up(); return; }
         const p = me(), yaw = view.yaw; let jx = joy.x, jy = joy.y; if (keys.has('w') || keys.has('arrowup')) jy -= 1; if (keys.has('s') || keys.has('arrowdown')) jy += 1; if (keys.has('a') || keys.has('arrowleft')) jx -= 1; if (keys.has('d') || keys.has('arrowright')) jx += 1; const mag = Math.min(1, Math.hypot(jx, jy));

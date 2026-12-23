@@ -649,7 +649,7 @@ function declutter(S) {
     g.children.forEach(im => im.isInstancedMesh && im.computeBoundingSphere()); }
 }
 /* 先用直線估計路會經過哪裡（種隨機花草時避開），真正的路蓋好房子之後再用 A* 算 */
-function onPath(x, z, m) { for (const [, tx, tz] of pathDests()) { const ux = tx - HUB.x, uz = tz - HUB.z, L2 = ux * ux + uz * uz, k = Math.max(0, Math.min(1, ((x - HUB.x) * ux + (z - HUB.z) * uz) / L2)); if (Math.hypot(HUB.x + ux * k - x, HUB.z + uz * k - z) < m) return true; } return false; }
+export function onPath(x, z, m) { for (const [, tx, tz] of pathDests()) { const ux = tx - HUB.x, uz = tz - HUB.z, L2 = ux * ux + uz * uz, k = Math.max(0, Math.min(1, ((x - HUB.x) * ux + (z - HUB.z) * uz) / L2)); if (Math.hypot(HUB.x + ux * k - x, HUB.z + uz * k - z) < m) return true; } return false; }
 function astar(sx, sz, tx, tz) {
   const C = 0.5, N = Math.ceil(2 * 60 / C), idx = (i, j) => i * N + j, toI = v => Math.round((v + 60) / C), toV = i => i * C - 60;
   const ok = (i, j) => { const x = toV(j), z = toV(i); return groundH(x, z) > 0.12 && !blocked(x, z, 0.75, CIRCLES, BOXES) && !noPave(x, z); };
@@ -794,6 +794,7 @@ export async function buildIsland(S) {
     buildCamp(S, W),
     buildFishCorner(S, W),
     buildDive(S, W),
+    buildExtras(S, W),
     one(S, 'guitar', SPOTS.campfire.x + 1.6, SPOTS.campfire.z - 1.6, -0.3, 1, { y: LAND_Y + 0.02 }).then(o => { if (o) { o.rotation.x = -1.35; o.position.y = LAND_Y + 0.08; W.guitar = o; } }),
     one(S, 'cherry', ...inl(-12.6, 10.6), 0.4, 1.1, { col: 0.4 }),
     one(S, 'cherry', ...inl(-13.5, -16.5), 1.2, 1.0, { col: 0.4 }),
@@ -1156,7 +1157,7 @@ async function buildDive(S, W) {
   for (let i = 0; i < 8; i++) swimmer('reef-fish-base', 0.5, loopP(-9 + (i % 2) * 0.5, 8, 3.5 + (i % 3) * 0.3, 1.4, -1.1, i * 0.25));
   [[3, 3, 7], [-6, 9, 9], [10, -6, 8]].forEach(([x, z, h], i) => swimmer('moon-jellyfish-0fa43c', 0.6, t => { const X = U.x + x + Math.sin(t * 0.1 + i) * 1.5, Z = U.z + z + Math.cos(t * 0.08 + i) * 1.5; return [X, seabed(X, Z) + h + Math.sin(t * 0.4 + i) * 0.8, Z, t * 0.05]; }));
   jobs.push(animal(G, 'octopus-1aa810', U.x - 6.4, U.z - 1.6, { s: 0.7, idleOnly: true, y: seabed(U.x - 6.4, U.z - 1.6) + 0.5 }), animal(G, 'sea-anemone-9c2a94', U.x + 4, U.z - 6.6, { s: 0.9, idleOnly: true, y: seabed(U.x + 4, U.z - 6.6) }), animal(G, 'sea-anemone-9c2a94', U.x - 2.5, U.z + 6.2, { s: 0.8, idleOnly: true, y: seabed(U.x - 2.5, U.z + 6.2) }),
-    animal(G, 'reef-crab-0d2639', U.x + 1.5, U.z + 3, { s: 0.6, roam: 2, speed: 0.25, y: seabed(U.x + 1.5, U.z + 3) }), animal(G, 'sea-urchin-b599d4', U.x - 3, U.z + 1, { s: 0.6, idleOnly: true, y: seabed(U.x - 3, U.z + 1) }));
+    animal(G, 'reef-crab-0d2639', U.x + 1.5, U.z + 3, { s: 0.6, idleOnly: true, y: seabed(U.x + 1.5, U.z + 3) }), animal(G, 'sea-urchin-b599d4', U.x - 3, U.z + 1, { s: 0.6, idleOnly: true, y: seabed(U.x - 3, U.z + 1) }));
   await Promise.all(jobs);
 }
 /* 每一格：海裡的動物照路線游、光束和水面晃動 */
@@ -1166,3 +1167,43 @@ export function tickDeep(W, dt, t) {
   if (W.deepSurf) W.deepSurf.uniforms.uTime.value = t;
   (W.deepRays || []).forEach(r => { r.material.opacity = 0.07 + Math.sin(t * 0.7 + r.userData.ph) * 0.03; r.rotation.y = 0.4 + Math.sin(t * 0.15 + r.userData.ph) * 0.15; });
 }
+
+// ================= 海盜小灣、村莊生活、海邊小設施、小動物 =================
+/* 位置是用程式量過的：在陸地上、不擋路、不壓到別的東西和活動牌子（_test 的 place 檢查） */
+export const COVE = { sloop: { x: -50, z: -22 }, wheel: { x: -36.2, z: -12 }, cannon: { x: -36.6, z: -15.2 }, parrot: { x: -35.2, z: -11.4 }, flag: { x: -35.5, z: -18 } };
+export const VLG = { apple1: { x: -27.3, z: -14.4 }, apple2: { x: -21.6, z: -18.2 }, hive: { x: -10, z: 5.7 }, lib: { x: -9, z: 13 }, fount: { x: -5.2, z: 14.3 }, band: { x: 0.3, z: 28 }, kiosk: { x: 7.3, z: 28.8 } };
+async function buildExtras(S, W) {
+  const C = COVE, V = VLG, J = [], post = (x, z, r) => CIRCLES.push([x, z, r]);
+  /* 海盜小灣：外海停一艘海盜帆船、兩根海蝕柱；岸邊瞭望台、海盜旗、小砲台、船舵，還有一隻鸚鵡 */
+  J.push(one(S, 'pirate-sloop-d8ead0', C.sloop.x, C.sloop.z, 0.5, 0.9, { y: -0.35 }).then(o => { W.sloop = o; }));
+  J.push(one(S, 'sea-stack-369791', -46, -12, 0.3, 1.2, { y: -0.8 }), one(S, 'sea-stack-369791', -50, -34, 2.1, 0.9, { y: -0.8 }));
+  J.push(one(S, 'smuggler-cave-mouth-69a07e', -32.8, -21.7, -Math.PI / 2 + 0.25, 0.8, { box: [-33.6, -23.8, -32, -19.6] }));
+  J.push(one(S, 'lookout-watchtower-f1a5ce', -31.6, -17.5, 0.4, 0.55, { col: 1.3 }));
+  J.push(one(S, 'jolly-roger-pole-803c5a', C.flag.x, C.flag.z, -0.6, 0.7)); post(C.flag.x, C.flag.z, 0.15);
+  J.push(one(S, 'deck-cannon-17849e', C.cannon.x, C.cannon.z, -Math.PI / 2, 0.8, { col: 0.55 }).then(o => { W.cannon = o; }));
+  J.push(one(S, 'ship-s-wheel-7e7426', C.wheel.x, C.wheel.z, -Math.PI / 2, 0.8, { col: 0.4 }).then(o => { W.shipWheel = o?.getObjectByName('wheel'); }));
+  J.push(animal(S, 'cove-parrot-17850c', C.parrot.x, C.parrot.z, { s: 0.32, idleOnly: true, idle: 'Idle (folded wings)' }).then(a => { W.parrot = a; }));
+  /* 村莊生活 */
+  J.push(one(S, 'apple-tree-ef0ba0', V.apple1.x, V.apple1.z, 0.3, 0.9, { col: 0.5 }), one(S, 'apple-tree-ef0ba0', V.apple2.x, V.apple2.z, 2.1, 0.85, { col: 0.5 }));
+  J.push(one(S, 'beehive-2e70bf', -10, 5, 0.4, 0.8, { col: 0.35 }), one(S, 'beehive-2e70bf', -10, 6.5, -0.2, 0.8, { col: 0.35 }));
+  J.push(one(S, 'clothes-line-ee47e4', 12.2, 3.2, 0.5, 0.8)); post(12.2 - Math.cos(0.5) * 1.3, 3.2 + Math.sin(0.5) * 1.3, 0.12); post(12.2 + Math.cos(0.5) * 1.3, 3.2 - Math.sin(0.5) * 1.3, 0.12);
+  J.push(one(S, 'vine-pergola-run-6e5929', -30.8, 6.6, 0, 0.7)); [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => post(-30.8 + a * 1.25, 6.6 + b * 1.25, 0.15));
+  J.push(one(S, 'shaded-bench-1078c2', -16.3, 9.6, Math.PI, 0.7, { col: 0.7 }));
+  J.push(one(S, 'prickly-pear-cactus-57e065', -21, 33, 0.4, 0.6, { col: 0.9 }));
+  J.push(one(S, 'spring-rider-c8b8d8', -10, 26, 0.6, 0.9, { col: 0.5 }), one(S, 'playground-roundabout-e4d43b', -6.6, 25.5, 0, 0.8, { col: 1.3 }).then(o => { W.roundabout = o?.getObjectByName('platter'); }));
+  J.push(one(S, 'little-free-library-post-755dd2', V.lib.x, V.lib.z, Math.PI, 0.75, { col: 0.35 }).then(o => { W.libDoor = o?.getObjectByName('door'); }));
+  J.push(one(S, 'park-drinking-fountain-b1c25b', V.fount.x, V.fount.z, Math.PI, 0.8, { col: 0.4 }));
+  J.push(one(S, 'backyard-garden-shed-38d79f', -19, 3, Math.PI / 2, 0.55, { col: 1.3 }));
+  J.push(one(S, 'folding-lawn-chair-b7ddbe', 11, 36.1, 0.15, 0.95), one(S, 'folding-lawn-chair-b7ddbe', 12.2, 35.1, -0.1, 0.95)); post(11, 36.1, 0.3); post(12.2, 35.1, 0.3);
+  J.push(one(S, 'promenade-bandstand-1a71b5', V.band.x, V.band.z, 0, 0.6, { col: 2.2 }));
+  J.push(one(S, 'beach-cafe-kiosk-9e8f6d', V.kiosk.x, V.kiosk.z, Math.PI, 0.6, { col: 1.1 }));
+  /* 小動物：農場狗在牧場附近散步、山羊在燈塔的山坡上、雪兔在北邊 */
+  J.push(animal(S, 'farm-dog-723730', -27, 13, { s: 0.75, roam: 3, speed: 0.5 }), animal(S, 'alpine-ibex-2a288a', -24.5, -26.5, { s: 0.8, roam: 2.5, speed: 0.35 }), animal(S, 'mountain-hare-d9c64c', -14, -36, { s: 0.9, roam: 3, speed: 0.5 }), animal(S, 'mountain-hare-d9c64c', -12, -38, { s: 0.8, roam: 3, speed: 0.5 }));
+  await Promise.all(J);
+}
+/* 聖誕季的擺設（12/1–1/6），main.js 的 drawSeason 會放上去、季節結束收起來 */
+export const XMAS = [
+  ['village-christmas-tree-54277a', 30, 12, 0.3, 0.55, 1.3], ['christmas-market-stall-e0ebe9', 26, 16, 0.6, 0.6, 1.2], ['hot-cocoa-stand-884f36', 36, 16, -0.5, 0.55, 1.1],
+  ['candy-cane-arch-c17ce3', 28.9, 5.8, 0.2, 0.5, 0], ['kids-snow-fort-c31153', 36, 20, -0.4, 0.8, 1.1], ['wrapped-present-pile-b2ddd9', 31.9, 15, 0.8, 0.8, 0.5],
+  ['light-up-wireframe-reindeer-8627df', 27.7, 9.6, 1.0, 1.0, 0.35], ['light-up-wireframe-reindeer-8627df', 32, 9.5, -1.3, 1.0, 0.35], ['letters-to-santa-mailbox-f223e5', 34, 11, -0.9, 0.9, 0.35],
+  ['snowman-18c02d', 25, 11, 0.6, 1.0, 0.5], ['two-seat-toboggan-09392b', 33.3, 18, 1.2, 0.8, 0.8]];
