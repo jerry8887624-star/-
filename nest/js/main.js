@@ -47,13 +47,22 @@ R.outputColorSpace = THREE.SRGBColorSpace;
 R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.06; /* 亮的地方不會直接爆白、顏色保持原本的色相 */
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
+/* iOS 新版的主畫面 App：鍵盤收起來之後（或剛打開時）「全螢幕」的高度會被算短，下面露出一條底色。
+   App 模式下用螢幕的大視窗高度（100lvh）量真正的高度，畫面、標籤、點擊位置都用這個高度 */
+const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+const _vprobe = document.createElement('div'); _vprobe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100vh;height:100lvh;visibility:hidden;pointer-events:none'; document.documentElement.appendChild(_vprobe);
+let vpH = innerHeight;
+function measureVP() { vpH = innerHeight; if (STANDALONE) { const h = _vprobe.offsetHeight; if (h > vpH && h < vpH * 1.4) vpH = h; } }
 function resize() {
-  R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight;
+  measureVP(); R.setSize(innerWidth, vpH, false); cam.aspect = innerWidth / vpH;
   /* 直式手機畫面很窄：把視角放大（左右至少看得到約 62 度，上下最多 72 度），風箏、牆上的相框才看得到 */
   const a = cam.aspect; cam.fov = a >= 1 ? 50 : Math.min(72, Math.max(50, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / a) * 180 / Math.PI));
   cam.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+/* 鍵盤收起來後：iOS 有時會把畫面停在捲上去／變短的狀態，捲回頂端再重算一次大小（上、下就不會露出底色） */
+addEventListener('focusout', () => [120, 450, 900].forEach(t => setTimeout(() => { if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) scrollTo(0, 0); resize(); }, t)));
+addEventListener('orientationchange', () => setTimeout(resize, 400)); addEventListener('pageshow', () => setTimeout(resize, 100));
 const OUT = new THREE.Scene();
 let W = null, IN = null, scene = 'out', CW = null, DW = null; /* CW 海邊咖啡館的店員、DW 燭光晚餐的店員 */
 const TREE = { x: -4.6, z: 4.8 }; // 兩個人一起種的愛情樹
@@ -378,7 +387,7 @@ function zoom(k) { if (build) { build.dist = clamp(build.dist * k, 4, 18); retur
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function tapAt(x, y) {
   if (!started() || photo.on) return;
-  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+  ndc.set(x / innerWidth * 2 - 1, -(y / vpH) * 2 + 1); ray.setFromCamera(ndc, cam);
   // 點到另一半 → 打開互動選單
   const hitP = ray.intersectObject(you().av.root, true)[0];
   if (hitP) { toggleLoveMenu(true); return; }
@@ -785,7 +794,7 @@ function tickSpots() {
     const y = scene === 'in' ? 2.1 : (s.id === 'dog' ? pp.y + 1.2 : standH(pp.x, pp.z) + 2.0);
     v3.set(pp.x, y, pp.z).project(cam);
     if (v3.z > 1) { s.el.style.display = 'none'; continue; }
-    s.el.style.display = ''; const hw = (s.el._w || (s.el._w = s.el.offsetWidth || 90)) / 2 + 8; s.el.style.left = Math.min(innerWidth - hw, Math.max(hw, (v3.x + 1) / 2 * innerWidth)) + 'px'; s.el.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px'; /* 標籤不會被畫面邊緣切掉 */
+    s.el.style.display = ''; const hw = (s.el._w || (s.el._w = s.el.offsetWidth || 90)) / 2 + 8; s.el.style.left = Math.min(innerWidth - hw, Math.max(hw, (v3.x + 1) / 2 * innerWidth)) + 'px'; s.el.style.top = ((1 - v3.y) / 2 * vpH) + 'px'; /* 標籤不會被畫面邊緣切掉 */
     if (s.id === 'dog') { const t = W.dog?.sleep ? '💤 狗狗睡著了' : `${s.icon} ${s.name}`; if (s.el.textContent !== t) { s.el.textContent = t; s.el._w = 0; } }
     s.el.style.opacity = s.lblK.toFixed(2); s.el.style.setProperty('--k', (0.86 + 0.14 * s.lblK).toFixed(3));
     if (s.badge) s.el.textContent = `${s.icon} ${s.name}${s.badge() ? ' ●' : ''}`;
@@ -794,10 +803,10 @@ function tickSpots() {
   if (act?.free) { /* 小按鈕放在角色（頭到腳）旁邊，不擋到臉和身體 */
     const el = $('#act-panel'), w = el.offsetWidth || 130, h = el.offsetHeight || 80; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const c of [me(), duo() && Math.hypot(you().x - me().x, you().z - me().z) < 2.5 ? you() : null]) { if (!c?.av?.bones) continue;
-      for (const [bn, up] of [['Head', 0.55], ['Head', -0.1], ['Hips', 0], ['LeftFoot', 0], ['RightFoot', 0]]) { const b = c.av.bones[bn]; if (!b) continue; b.getWorldPosition(v3); v3.y += up; v3.project(cam); if (v3.z > 1) continue; const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } }
+      for (const [bn, up] of [['Head', 0.55], ['Head', -0.1], ['Hips', 0], ['LeftFoot', 0], ['RightFoot', 0]]) { const b = c.av.bones[bn]; if (!b) continue; b.getWorldPosition(v3); v3.y += up; v3.project(cam); if (v3.z > 1) continue; const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * vpH; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } }
     if (x0 < 1e8) { const pad = 46; x0 -= pad; x1 += pad; let x = x1 + 6, y = (y0 + y1) / 2 - h / 2;
       if (x + w > innerWidth - 8) x = x0 - w - 6; if (x < 8) { x = clamp((x0 + x1) / 2 - w / 2, 8, innerWidth - w - 8); y = y1 + 14; } /* 左右都放不下：放到腳下面 */
-      x = clamp(x, 8, innerWidth - w - 8); y = clamp(y, 150, innerHeight - h - 200); const P = act._chip || (act._chip = { x, y }); if (Math.hypot(x - P.x, y - P.y) > 4) { P.x += (x - P.x) * 0.18; P.y += (y - P.y) * 0.18; }
+      x = clamp(x, 8, innerWidth - w - 8); y = clamp(y, 150, vpH - h - 200); const P = act._chip || (act._chip = { x, y }); if (Math.hypot(x - P.x, y - P.y) > 4) { P.x += (x - P.x) * 0.18; P.y += (y - P.y) * 0.18; }
       P.x = clamp(P.x, 8, innerWidth - w - 8); el.style.setProperty('--fx', P.x.toFixed(0) + 'px'); el.style.setProperty('--fy', P.y.toFixed(0) + 'px'); }
   }
   // 名字（頭上）
@@ -809,7 +818,7 @@ function tickSpots() {
     tagPos(c, v3); v3.project(cam);
     if (v3.z > 1) { e.style.display = 'none'; continue; }
     const tag = c.i === 'g' ? '🎈 ' : c.remote ? '💗 ' : '';
-    e.style.display = ''; e.textContent = (c === me() ? '▼ ' : tag) + charName(c); e.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; e.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px';
+    e.style.display = ''; e.textContent = (c === me() ? '▼ ' : tag) + charName(c); e.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; e.style.top = ((1 - v3.y) / 2 * vpH) + 'px';
   }
   for (const [c, e] of nameEls) if (!seen.has(c)) { e.remove(); nameEls.delete(c); }
   if (best !== nearSpot) {
@@ -1680,7 +1689,7 @@ function rollNum(el, to) {
 /* 獎勵飛進去：小島幣飛到上面的錢幣數字、愛心飛到甜蜜值 */
 function flyTo(emoji, target, n = 5) {
   const T = $(target); if (!T || !started() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return; const tr = T.getBoundingClientRect();
-  tagPos(me(), v3); v3.project(cam); const sx = clamp((v3.x + 1) / 2 * innerWidth, 30, innerWidth - 30), sy = clamp((1 - v3.y) / 2 * innerHeight, 120, innerHeight - 200);
+  tagPos(me(), v3); v3.project(cam); const sx = clamp((v3.x + 1) / 2 * innerWidth, 30, innerWidth - 30), sy = clamp((1 - v3.y) / 2 * vpH, 120, vpH - 200);
   for (let i = 0; i < Math.min(n, 7); i++) { const e = document.createElement('i'); e.className = 'fly'; e.textContent = emoji; document.body.appendChild(e);
     const ox = (Math.random() - 0.5) * 70, oy = (Math.random() - 0.5) * 50 - 20, tx = tr.left + tr.width / 2, ty = tr.top + tr.height / 2;
     e.animate([{ transform: `translate(${sx}px, ${sy}px) scale(.4)`, opacity: 0 }, { transform: `translate(${sx + ox}px, ${sy + oy}px) scale(1.15)`, opacity: 1, offset: 0.25 }, { transform: `translate(${tx}px, ${ty}px) scale(.55)`, opacity: 0.9 }], { duration: 750 + i * 70, delay: i * 55, easing: 'cubic-bezier(.5, 0, .3, 1)', fill: 'both' }).onfinish = () => e.remove(); }
@@ -1875,7 +1884,7 @@ $('#photo-ui').querySelector('.ph-poses').addEventListener('click', e => {
   p.av.emote(map[0], 3); q.av.emote(map[1], 3); loveHold = 3.2; if (k === 'heart' || k === 'kiss') burst('heart', midPos(), 6);
 });
 $('#ph-shot').onclick = () => {
-  const w = innerWidth, h = innerHeight, scale = Math.max(1, 1080 / Math.min(w, h)) * (PR > 1.4 ? 1 : 1);
+  const w = innerWidth, h = vpH, scale = Math.max(1, 1080 / Math.min(w, h)) * (PR > 1.4 ? 1 : 1);
   R.setPixelRatio(Math.min(3, scale)); R.setSize(w, h, false); R.render(curS(), cam);
   const src = R.domElement, out = document.createElement('canvas'), band = Math.round(src.height * 0.1);
   out.width = src.width; out.height = src.height + band; const g = out.getContext('2d');
@@ -1929,7 +1938,7 @@ function updateCam(dt, snap) {
     const kk = snap ? 1 : 1 - Math.exp(-dt * 6); camT.lerp(tmpT, kk); cam.position.lerp(camP, kk); cam.lookAt(camT); return;
   }
   if (lookCam) {
-    const c = lookCam.c, r = c.av.root.position, a = lookCam.a, d = scene === 'in' ? 2.7 : innerWidth > innerHeight ? 3.2 : 3.4; /* 試衣服：鏡頭拉近，看得清楚衣服細節 */
+    const c = lookCam.c, r = c.av.root.position, a = lookCam.a, d = scene === 'in' ? 2.7 : innerWidth > vpH ? 3.2 : 3.4; /* 試衣服：鏡頭拉近，看得清楚衣服細節 */
     c.ry = a + (lookCam.back ? Math.PI : 0); // 看背面＝角色轉過去
     // 看的點在角色腳下，角色就會出現在畫面上半部（下半部被換裝面板蓋住）
     tmpT.set(r.x, r.y - 0.2, r.z); camP.set(r.x + Math.sin(a) * d, r.y + 0.45, r.z + Math.cos(a) * d);
@@ -2136,10 +2145,10 @@ function tickSay() {
   for (const [c, S] of sayStacks) {
     if (!S.list.children.length || !c.av.root.visible || c.sc !== scene) { S.box.style.display = 'none'; if (!S.list.children.length && !document.body.contains(c.av.root.parent ? S.box : null)) {} continue; }
     tagPos(c, v3); v3.y += 0.35; const d = cam.position.distanceTo(v3); v3.project(cam);
-    let x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; const behind = v3.z > 1; if (behind) { x = innerWidth - x; y = innerHeight - 40; }
-    const m = 46, off = behind || x < m || x > innerWidth - m || y < 90 || y > innerHeight - 120;
+    let x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * vpH; const behind = v3.z > 1; if (behind) { x = innerWidth - x; y = vpH - 40; }
+    const m = 46, off = behind || x < m || x > innerWidth - m || y < 90 || y > vpH - 120;
     S.box.style.display = ''; S.box.classList.toggle('edge', off);
-    if (off) { const cx = innerWidth / 2, cy = innerHeight / 2, ang = Math.atan2(y - cy, x - cx), hw = Math.min(130, (S.box.offsetWidth || 120) / 2 + 10); x = Math.min(innerWidth - hw, Math.max(hw, x)); y = Math.min(innerHeight - 160, Math.max(130, y)); /* 用泡泡自己的寬度決定離邊緣多遠，不會被擠成直排 */ S.box.style.setProperty('--ang', ang + 'rad'); S.box.dataset.who = nameOf(c.i); }
+    if (off) { const cx = innerWidth / 2, cy = vpH / 2, ang = Math.atan2(y - cy, x - cx), hw = Math.min(130, (S.box.offsetWidth || 120) / 2 + 10); x = Math.min(innerWidth - hw, Math.max(hw, x)); y = Math.min(vpH - 160, Math.max(130, y)); /* 用泡泡自己的寬度決定離邊緣多遠，不會被擠成直排 */ S.box.style.setProperty('--ang', ang + 'rad'); S.box.dataset.who = nameOf(c.i); }
     const k = off ? 0.85 : d < 14 ? 1 : d < 24 ? 0.85 : 0.72; S.box.style.left = x + 'px'; S.box.style.top = y + 'px'; S.box.style.setProperty('--k', k); S.box.style.opacity = off ? 0.95 : d < 24 ? 1 : 0.75;
   }
 }
@@ -2436,7 +2445,7 @@ let build = null; // { def, ghost, x, z, ry, ok, edit, mode: 'place' | 'pick', f
 const SNAP = 0.25, ROT = Math.PI / 4;
 const gsnap = v => Math.round(v / SNAP) * SNAP;
 function groundAt(cx, cy, y = null) {
-  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+  ndc.set(cx / innerWidth * 2 - 1, -(cy / vpH) * 2 + 1); ray.setFromCamera(ndc, cam);
   const h = y ?? (scene === 'in' ? 0 : LAND_Y), t = (h - ray.ray.origin.y) / ray.ray.direction.y; return t > 0 ? ray.ray.at(t, new THREE.Vector3()) : null;
 }
 function buildUI(on) {
@@ -2504,7 +2513,7 @@ function buildPointer(kind, e, d) {
   const B = build; if (!B) return false;
   if (kind === 'tap') {
     if (B.mode === 'pick') {
-      ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+      ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / vpH) * 2 + 1); ray.setFromCamera(ndc, cam);
       const hit = ray.intersectObjects(decorObjs.filter(o => o.parent === curS()), true)[0]; if (!hit) return true;
       let o = hit.object; while (o && o.userData.di == null) o = o.parent; if (!o) return true;
       const i = o.userData.di, dd = st.decor[i]; st.decor.splice(i, 1); drawDecor(); build = null; ['#bu-rl', '#bu-rr', '#bu-ok'].forEach(q => { $(q).hidden = false; });
@@ -2925,7 +2934,7 @@ function tickStarLabels() {
   const L = scene === 'out' && !photo.on ? starLabels(W) : [], seen = new Set();
   for (const s2 of L) { v3.copy(s2.pos).project(cam); let e = starEls.get(s2.name); if (!e) { e = document.createElement('div'); e.className = 'lbl star-name'; e.textContent = s2.name; $('#labels').appendChild(e); starEls.set(s2.name, e); }
     seen.add(s2.name); const on = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1; e.style.display = on ? '' : 'none'; if (!on) continue;
-    e.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; e.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px'; e.style.opacity = Math.min(1, s2.k * 1.2).toFixed(2); }
+    e.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; e.style.top = ((1 - v3.y) / 2 * vpH) + 'px'; e.style.opacity = Math.min(1, s2.k * 1.2).toFixed(2); }
   for (const [n, e] of starEls) if (!seen.has(n)) e.style.display = 'none';
 }
 
@@ -2971,7 +2980,7 @@ function frame() {
     preview.t += dt * 0.12; const a = Math.sin(preview.t) * 0.6;
     const pc = visitParam.length && guestChar ? guestChar : chars[myIdx()];
     pc.x = 0; pc.z = 1.2; pc.ry = 0; pc.y = null;
-    const gy = standH(0, 1.2), H = innerHeight / innerWidth > 1.2 ? 1 : 0.6;
+    const gy = standH(0, 1.2), H = vpH / innerWidth > 1.2 ? 1 : 0.6;
     cam.position.set(Math.sin(a) * 5.6, gy + 1.7, 1.2 + Math.cos(a) * 5.6); cam.lookAt(0, gy - 0.35 - H * 0.75, 1.2);
     placeRoots(dt); syncAv(pc, dt);
     mixers.forEach(m => m.update(dt)); tickAnimals(dt, null, walkable);
@@ -4751,7 +4760,7 @@ function speak(v, ch) {
 const WHEEL = [['wave', '👋', '嗨～'], ['shy', '💗', '想你'], ['laugh', '😂', '哈哈哈'], ['shy', '🥺', '嗚嗚'], ['cheer', '🎉', '耶！'], ['clap', '👍', '好喔'], ['', '😴', '好睏'], ['', '🍙', '肚子餓']];
 const WH = { t: 0, on: false, pick: -1, skipClick: false };
 function openWheel() {
-  const el = $('#wheel'), cx = innerWidth / 2, cy = innerHeight - 250, R = Math.min(118, innerWidth / 2 - 54);
+  const el = $('#wheel'), cx = innerWidth / 2, cy = vpH - 250, R = Math.min(118, innerWidth / 2 - 54);
   el.innerHTML = WHEEL.map(([, e, t], i) => { const a = -Math.PI / 2 + i / WHEEL.length * Math.PI * 2; return `<div class="wh-i" data-i="${i}" style="left:${cx + Math.cos(a) * R}px;top:${cy + Math.sin(a) * R}px"><span>${e}</span><b>${t}</b></div>`; }).join('') + `<div class="wh-c" style="left:${cx}px;top:${cy}px">滑過去放開</div>`;
   el.hidden = false; WH.on = true; WH.pick = -1; if (navigator.vibrate) navigator.vibrate(12); sfx('click');
 }

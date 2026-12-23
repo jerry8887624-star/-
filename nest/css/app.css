@@ -12,6 +12,11 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6ff; color: var(--ink); font-family: 'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', sans-serif; overscroll-behavior: none; }
+/* iOS 主畫面 App：全螢幕的圖層一律用螢幕的大視窗高度（鍵盤收起來後版面高度可能被算短，下面會露出一條底色） */
+@media (display-mode: standalone) {
+  html, body { height: 100vh; height: 100lvh; }
+  #stage, #labels, #hud, #splash, #fade, #photo-ui, #build-ui, #vig, #wheel, .sweet-night, .heart-rain, .flash { bottom: auto; height: 100vh; height: 100lvh; }
+}
 button { font: inherit; color: inherit; cursor: pointer; }
 input { font: inherit; color: var(--ink); }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
