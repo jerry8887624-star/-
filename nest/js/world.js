@@ -1099,7 +1099,7 @@ export function seabed(x, z) {
   return U.y + Math.sin(lx * 0.31) * Math.cos(lz * 0.27) * 0.35 + Math.sin(lx * 0.7 + lz * 0.5) * 0.12 + Math.pow(Math.max(0, r - DIVE.R + 2) / 8, 2) * 6;
 }
 /* 每天的寶物：候選位置（相對潛點中心），用日期挑 4 個 */
-export const DIVE_SPOTS = [[-3.6, -2.2], [6.4, -4.2], [9.5, 3.2], [-9.2, 5.6], [2.2, 9.5], [-1.5, 13.4], [12.5, -1.2], [-12.4, -6.5], [4.8, 15.2], [-6.8, 11.8], [0.8, -9.8], [14.2, 7.8]];
+export const DIVE_SPOTS = [[-3.6, -2.2], [6.4, -4.2], [9.5, 3.2], [-9.7, 5.5], [2.2, 9.5], [-3.6, 15.4], [12.5, -1.2], [-15, -2], [4.8, 15.2], [-6.8, 11.8], [0.8, -9.8], [14.2, 7.8]];
 const SEA_ROCKS = ['coral-pinnacle-0d9756', 'coral-bommie-772b22', 'brain-coral-head-7db21a', 'barrel-sponge-ab460c', 'soft-coral-tree-450af0', 'lettuce-coral-e16e43', 'sea-fan-bafd49', 'encrusted-reef-boulder-972d95'];
 async function buildDive(S, W) {
   const D = DIVE, U = D.U, jobs = [];

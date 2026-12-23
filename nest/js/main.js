@@ -643,7 +643,9 @@ function setBtns(list) {
   });
   box.dataset.n = box.children.length; box.classList.toggle('lead', !!box.querySelector('.main') && box.firstElementChild?.classList.contains('main'));
 }
-const msg = t => { $('#ap-msg').textContent = t; };
+let slimT = 0;
+/* 邊走邊玩的活動（潛水、騎車、騎馬）：提示文字幾秒後自己消失，不擋視線 */
+const msg = t => { const m = $('#ap-msg'); m.textContent = t; m.classList.toggle('show', !!t); clearTimeout(slimT); slimT = setTimeout(() => m.classList.remove('show'), 4200); };
 function meter(on, v = 0, zone) { const m = $('#ap-meter'); m.hidden = !on; if (!on) return; m.querySelector('i').style.width = (v * 100) + '%'; if (zone) { const em = m.querySelector('em'); em.style.left = zone[0] * 100 + '%'; em.style.width = (zone[1] - zone[0]) * 100 + '%'; } }
 /* 生活動作（坐、躺、爬燈塔…）：無縫，不進獨立畫面；搖桿照常，推一下就站起來；按鈕變成角色旁的小按鈕 */
 const LH_AT = [HILL.x - 0.2 + 4.6, HILL.z - 0.2 + 1.2]; /* 燈塔樓梯口（跟著燈塔的小山丘） */
@@ -652,7 +654,8 @@ function beginAct(id, title, text, o = {}) {
   act = { id, t: 0, ...o, free: FREE_ACTS.has(id) && !o.move }; $('#act-panel').hidden = false; $('#act-panel').classList.toggle('free', act.free);
   if (act.free && !st.freeTip) { st.freeTip = 1; save(); setTimeout(() => toast('推一下搖桿就會站起來', 3500), 1200); } $('#ap-title').textContent = title; msg(text); meter(false); setBtns(o.btns || []);
   toggleLoveMenu(false); $('#btn-act').hidden = true; if (!o.move && !act.free) $('#joy').style.visibility = 'hidden';
-  $('#act-panel').classList.toggle('at-top', !!o.move); // 可以走動的活動：面板放上面，不擋搖桿
+  { const slim = !!o.move; $('#act-panel').classList.toggle('slim', slim); document.body.classList.toggle('slim-act', slim); /* 要邊看邊操作的活動：不用大面板，上面一條細的、按鈕在右下角拇指旁邊 */
+    if (slim) $('#act-panel').style.setProperty('--slim-top', Math.round($('#couple-card').getBoundingClientRect().bottom + 8) + 'px'); $('#ap-close').textContent = '離開'; $('#ap-close').hidden = !!o.noClose; }
   // 有些活動要看向特定方向（海、夕陽、煙火）
   act.camBack = { yaw: view.yaw, pitch: view.pitch };
   if (o.camYaw != null) { view.yaw = o.camYaw; if (o.camPitch != null) view.pitch = o.camPitch; }
@@ -660,7 +663,7 @@ function beginAct(id, title, text, o = {}) {
 function endAct() {
   if (!act) return; const a = act; act = null;
   const from_ = localChars().filter(c => c.av?.root).map(c => [c, c.av.root.position.clone()]);
-  a.end?.(); chars.forEach(unseat); if (guestChar) unseat(guestChar); $('#act-panel').classList.remove('free', 'walking');
+  a.end?.(); chars.forEach(unseat); if (guestChar) unseat(guestChar); $('#act-panel').classList.remove('free', 'walking', 'slim'); document.body.classList.remove('slim-act');
   if (tutorial.step === 2 && a.id !== 'place') tutorialNext();
   if (a.camBack && a.camYaw != null) { view.yaw = a.camBack.yaw; view.pitch = a.camBack.pitch; } $('#act-panel').hidden = true; $('#joy').style.visibility = '';
   // 站到活動地點旁邊
@@ -2673,7 +2676,7 @@ function actBike() {
   p.av.setPose('ride'); p.av.reach(true); quest('bike'); sfx('click');
   let ringT = 0;
   beginAct('bike', '🚲 騎腳踏車', '推搖桿騎車，速度比跑步快。想停的時候按「下車」。', {
-    move: true,
+    move: true, noClose: true,
     btns: [{ t: '下車', main: true, fn: () => endAct() }, { t: '🔔 按鈴', fn: () => { if (ringT > 0) return; ringT = 0.6; sfx('bell'); you().av.emote('wave', 1); } }],
     update(dt) {
       ringT -= dt; const c = me();
@@ -3992,7 +3995,7 @@ function actHorse() {
   p.locked = false; p.path = null; p.av.setPose('horse'); p.av.reach(true); sfx('whoosh'); p.glide = { dx: r0.x - p.x, dy: r0.y - p.y, dz: r0.z - p.z, t: 0 }; /* 從馬旁邊滑上馬背 */ burst('heart', headPos(p, 1.4), 3, 0.3);
   let tog = 0, last = { x: p.x, z: p.z }, spd = 0;
   beginAct('horse', '🐴 騎馬', '推搖桿騎馬：輕輕推是慢慢走，推到底就跑起來。', {
-    move: true,
+    move: true, noClose: true,
     btns: [{ t: '下馬', main: true, fn: () => endAct() }, { t: '摸摸馬', fn: () => { p.av.emote('pat', 1.2); const hd = h.o.getObjectByName('Head'); burst('heart', (hd ? hd.getWorldPosition(new THREE.Vector3()) : h.o.position.clone()).add(new THREE.Vector3(0, 0.3, 0)), 4, 0.3); msg(pick(['馬甩了甩鬃毛。', '馬輕輕噴了一口氣。', '馬用鼻子蹭你的手。'])); } }],
     update(dt) {
       const c = me(), v = Math.hypot(c.x - last.x, c.z - last.z) / Math.max(dt, 1e-3); last = { x: c.x, z: c.z }; spd += (v - spd) * Math.min(1, dt * 6);
@@ -4323,16 +4326,19 @@ function diveGear(c, on) {
 /* 今天的寶物：用日期挑 4 個位置（兩支手機一樣），撿過的記在這支手機 */
 const TREASURES = [['🦪', '一顆圓圓的珍珠', 30], ['🪙', '一枚古老的金幣', 40], ['⭐', '一隻橘色的海星', 15], ['🐚', '一個粉紅色的貝殼', 15], ['🍾', '一個裝著紙條的瓶子', 20], ['💎', '一顆藍色的寶石', 60]];
 function diveToday() {
-  let s = (st.day * 9301 + 49297) % 233280 || 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, idx = DIVE_SPOTS.map((p, i) => i).sort(() => r() - 0.5).slice(0, 4);
+  let s = (st.day * 9301 + 49297) % 233280 || 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, idx = DIVE_SPOTS.map((p, i) => [r(), i]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(a => a[1]); /* 先抽好號碼再排：不同牌子的手機排出來也一樣 */
   if (st.diveDay !== st.day) { st.diveDay = st.day; st.diveGot = []; st.diveChest = 0; st.diveClam = 0; }
   return idx.map((k, j) => ({ k, x: DIVE.U.x + DIVE_SPOTS[k][0], z: DIVE.U.z + DIVE_SPOTS[k][1], item: TREASURES[(k + j + st.day) % TREASURES.length] }));
 }
 let diveMarks = [];
+function starGeo(R, r) { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? r : R; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }); }
 function showDiveMarks(on) {
   diveMarks.forEach(m => m.parent?.remove(m)); diveMarks = []; if (!on || !W?.deep) return;
   for (const T of diveToday()) { if (st.diveGot.includes(T.k)) continue; const g = new THREE.Group(), y = seabed(T.x, T.z);
-    const item = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshToonMaterial({ color: T.item[0] === '🦪' ? '#fbf6ee' : T.item[0] === '🪙' ? '#f2c94c' : T.item[0] === '⭐' ? '#f39a4a' : T.item[0] === '💎' ? '#5ab4f0' : T.item[0] === '🍾' ? '#8fd0a8' : '#f6b6c8', emissive: '#332200' }));
-    item.position.y = 0.12; g.add(item); const glow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); glow.position.y = 0.14; g.add(glow);
+    /* 每種寶物有自己的形狀，上面一道光，遠遠就看得到 */
+    const [geo, col] = { '🦪': [new THREE.SphereGeometry(0.16, 16, 12), '#fdf3f6'], '🪙': [new THREE.CylinderGeometry(0.19, 0.19, 0.05, 20).rotateX(Math.PI / 2), '#f2c02c'], '⭐': [starGeo(0.24, 0.11), '#f58a3a'], '🐚': [new THREE.ConeGeometry(0.17, 0.3, 9).rotateX(1.2), '#f79ab8'], '🍾': [new THREE.CapsuleGeometry(0.09, 0.2, 4, 10).rotateZ(1.1), '#6cc79a'], '💎': [new THREE.OctahedronGeometry(0.2), '#3f9ff0'] }[T.item[0]];
+    const item = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: col, emissive: col, emissiveIntensity: 0.25 }));
+    item.position.y = 0.32; g.add(item); const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 3.2, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); glow.position.y = 1.6; g.add(glow);
     g.position.set(T.x, y, T.z); g.userData.T = T; g.userData.glow = glow; W.deep.add(g); diveMarks.push(g); }
 }
 function actDive() {
@@ -4349,22 +4355,32 @@ function actDive() {
     if (phase !== 'swim') { setBtns(phase === 'sail' || phase === 'home' ? [two && { t: '在船頭比愛心', main: true, fn: () => { me().av.emote('shy', 1.4); burst('heart', headPos(me(), 1.2), 5); addLove(1, null, 'diveboat'); } }] : []); return; }
     const T = diveMarks.find(m => near(m.position.x, m.position.z, 1.5)), ch = W.deepChest && near(W.deepChest.position.x, W.deepChest.position.z, 1.9) && !st.diveChest, cl = W.deepClam && near(W.deepClam.position.x, W.deepClam.position.z, 1.9) && !st.diveClam;
     const key = [T?.userData.T.k, ch, cl].join(); if (key === lastKey) return; lastKey = key;
-    setBtns([T && { t: '撿起來', s: T.userData.T.item[0], main: true, fn: () => pick(T) }, ch && { t: '打開寶箱', main: !T, fn: openChest }, cl && { t: '摸摸硨磲貝', main: !T && !ch, fn: touchClam },
-      two && !T && !ch && !cl && { t: '比愛心', fn: () => { burst('heart', headPos(me(), 0.9), 6, 0.4); addLove(1, null, 'diveheart'); msg(pick(['在海底比愛心，對方笑到吐出一大串泡泡 🫧', '隔著面鏡也看得出在笑', '在 28 公尺深的地方說我愛你 💙'])); } },
-      { t: '浮上去', fn: up }]);
+    setBtns([T && { t: '撿起來', s: T.userData.T.item[0], main: true, fn: () => take(T) }, ch && { t: '打開寶箱', main: !T, fn: openChest }, cl && { t: '摸摸硨磲貝', main: !T && !ch, fn: touchClam },
+      two && !T && !ch && !cl && { t: '比愛心', fn: () => { burst('heart', headPos(me(), 0.9), 6, 0.4); addLove(1, null, 'diveheart'); msg(pick(['在海底比愛心，對方笑到吐出一大串泡泡 🫧', '隔著面鏡也看得出在笑', '在 28 公尺深的地方說我愛你 💙'])); } }]); /* 「浮上去」在上面那條，不重複放 */
   };
-  const pick = m => { const T = m.userData.T; if (st.diveGot.includes(T.k)) return; st.diveGot.push(T.k); got++; const [ic, name, coins] = T.item; st.coins = (st.coins || 0) + coins; save(); updateChips(); sfx('coin'); burst('star', m.position.clone().add(new THREE.Vector3(0, 0.3, 0)), 8, 0.4);
+  const take = m => { const T = m.userData.T; if (st.diveGot.includes(T.k)) return; st.diveGot.push(T.k); got++; const [ic, name, coins] = T.item; addCoins(coins); save(); burst('star', m.position.clone().add(new THREE.Vector3(0, 0.3, 0)), 8, 0.4);
     m.parent?.remove(m); diveMarks = diveMarks.filter(x => x !== m); msg(`撿到${name}！${ic}（🪙 +${coins}）`); me().av.emote('pickup', 1); lastKey = ''; btns();
     if (!st.diveFound) st.diveFound = {}; if (!st.diveFound[ic]) { st.diveFound[ic] = 1; addMemo(ic, `在海底撿到${name}`); } if (got === 1) addLove(two ? 3 : 1, two ? '一起在海底找到寶物' : null, 'divefind'); };
-  const openChest = () => { if (st.diveChest) return; st.diveChest = 1; const coins = two ? 80 : 50; st.coins = (st.coins || 0) + coins; save(); updateChips(); sfx('chime'); const lid = W.deepChest.getObjectByName('lid'); if (lid) { const r0 = lid.rotation.x; let t = 0; const f = () => { t += 1 / 60; lid.rotation.x = r0 - Math.min(1, t / 0.8) * 1.6; if (t < 0.8) requestAnimationFrame(f); }; f(); }
+  const openChest = () => { if (st.diveChest) return; st.diveChest = 1; const coins = two ? 80 : 50; addCoins(coins); save(); sfx('chime'); const lid = W.deepChest.getObjectByName('lid'); if (lid) { const r0 = lid.rotation.x; let t = 0; const f = () => { t += 1 / 60; lid.rotation.x = r0 - Math.min(1, t / 0.8) * 1.6; if (t < 0.8) requestAnimationFrame(f); }; f(); }
     burst('star', W.deepChest.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 14, 0.6); me().av.emote('cheer', 1.4); msg(`寶箱打開了！裡面是滿滿的金幣 ✨（🪙 +${coins}）`); addLove(two ? 4 : 2, two ? '在沉船旁邊一起打開寶箱' : '打開了沉船旁的寶箱', 'divechest'); if (!st.diveChestEver) { st.diveChestEver = 1; addMemo('🏴‍☠️', two ? '一起打開了沉船的寶箱' : '打開了沉船的寶箱'); } lastKey = ''; btns(); };
-  const touchClam = () => { if (st.diveClam) return; st.diveClam = 1; save(); const C = W.deepClam, a = animals.find(x => x.o === C); sfx('pop'); me().av.emote('interact', 1.2); msg('硨磲貝慢慢張開，又輕輕合起來，好像在打招呼。裡面有一顆小珍珠 🦪（🪙 +20）'); st.coins = (st.coins || 0) + 20; save(); updateChips(); burst('star', C.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 6, 0.3); lastKey = ''; btns(); };
+  const touchClam = () => { if (st.diveClam) return; st.diveClam = 1; save(); const C = W.deepClam, a = animals.find(x => x.o === C); sfx('pop'); me().av.emote('interact', 1.2); msg('硨磲貝慢慢張開，又輕輕合起來，好像在打招呼。裡面有一顆小珍珠 🦪（🪙 +20）'); addCoins(20); save(); burst('star', C.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 6, 0.3); lastKey = ''; btns(); };
+  /* 上面那條：氣瓶剩多少、最近的寶物在哪個方向（箭頭跟著鏡頭轉）、找到幾個 */
+  let gKey = '';
+  const gauge = () => {
+    const p = me(), all = [...diveMarks.map(m => m.position), !st.diveChest && W.deepChest?.position].filter(Boolean); let best = null, bd = 1e9;
+    for (const q of all) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } }
+    let dir = '<span class="dv-t">都找到了 🎉</span>';
+    if (best) { const dx = best.x - p.x, dz = best.z - p.z, y = view.yaw, a = Math.round(Math.atan2(dx * Math.cos(y) - dz * Math.sin(y), -dx * Math.sin(y) - dz * Math.cos(y)) * 180 / Math.PI / 5) * 5; dir = `<svg class="dv-a" viewBox="0 0 24 24" style="transform:rotate(${a}deg)" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg><span class="dv-t">${bd < 1.6 ? '就在這裡' : Math.round(bd) + ' 公尺'}</span>`; }
+    const sec = Math.ceil(air), h = `<span class="dv-air${air < 40 ? ' low' : ''}" role="img" aria-label="氣瓶剩 ${sec} 秒"><i style="width:${Math.round(air / DIVE_AIR * 50) * 2}%"></i></span>${dir}<span class="dv-n">💎 ${4 - diveMarks.length}/4</span>`;
+    if (h !== gKey) { gKey = h; $('#ap-title').innerHTML = h; }
+  };
+  const mode = m => { document.body.classList.toggle('dv-swim', m === 'swim'); document.body.classList.toggle('dv-ride', m === 'ride'); $('#btn-run small').textContent = m === 'swim' ? '快游' : '跑步'; $('#ap-close').textContent = m === 'swim' ? '浮上去' : '離開'; if (m === 'ride' && act) { gKey = ''; $('#ap-title').textContent = act.t0 || '🤿 搭船出海潛水'; } };
   /* 下水：從船邊往後翻 → 畫面變藍 → 到海底 */
   const jump = () => { phase = 'jump'; pt = 0; btns(); msg('三、二、一 —— 往後一倒，翻進海裡！'); roll = cs().map(c => { const d = deckPt(B, slotOf(c)), side = slotOf(c) ? 1 : -1, sx = Math.cos(d.ry) * side, sz = -Math.sin(d.ry) * side; return { c, d, sx, sz }; }); };
   const dive = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = true; W.deep.visible = true; showDiveMarks(true);
       cs().forEach(c => { const j = slotOf(c), x = DIVE.U.x + (j ? 0.9 : -0.9), z = DIVE.U.z - 9; c.x = x; c.z = z; c.y = seabed(x, z) + 9; c.ry = 0; c.tilt = 0; c.av.setPose('swim'); c.glide = null; });
-      phase = 'down'; pt = 0; view.yaw = Math.PI; view.pitch = 0.32; msg('慢慢往下潛，四周越來越藍，光從上面一條一條照下來…'); }, 650).then(() => { f.style.background = ''; }); };
-  const up = () => { if (phase !== 'swim') return; phase = 'rise'; pt = 0; setBtns([]); msg(air <= 0 ? '氣瓶快沒氣了，慢慢浮上去。' : '慢慢浮上去，一邊吐泡泡。'); };
+      phase = 'down'; pt = 0; view.yaw = Math.PI; view.pitch = 0.24; msg('慢慢往下潛，四周越來越藍，光從上面一條一條照下來…'); }, 650).then(() => { f.style.background = ''; }); };
+  const up = () => { if (phase !== 'swim') return; phase = 'rise'; pt = 0; mode('ride'); setBtns([]); msg(air <= 0 ? '氣瓶快沒氣了，慢慢浮上去。' : '慢慢浮上去，一邊吐泡泡。'); };
   const surface = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = false; showDiveMarks(false); W.deep.visible = [...allChars()].some(c => c.remote && c.act === 'dive' && c.y != null && c.y < -3);
       cs().forEach(c => { diveGear(c, false); c.av.setPose('stand'); }); ride(); phase = 'home'; pt = 0; k = 1; view.yaw = act?.camBack?.yaw ?? view.yaw; view.pitch = 0.45; msg(got ? `爬回船上，今天撿到 ${got} 個寶物。船慢慢開回碼頭。` : '爬回船上，頭髮濕濕的。船慢慢開回碼頭。'); btns(); }, 650).then(() => { f.style.background = ''; }); };
   beginAct('dive', '🤿 搭船出海潛水', '走到碼頭邊，跳上潛水船。', {
@@ -4377,18 +4393,18 @@ function actDive() {
     btns: [],
     update(dt) {
       if (walkingIn()) return; pt += dt; const t = t0(), list = cs();
-      if (phase === 'board') { phase = 'gear'; pt = 0; list.forEach(c => { diveGear(c, true); c.av.emote('interact', 1.4); }); msg('換上潛水裝、背上氣瓶，檢查一下面鏡。'); return; }
+      if (phase === 'board') { mode('ride'); phase = 'gear'; pt = 0; list.forEach(c => { diveGear(c, true); c.av.emote('interact', 1.4); }); msg('換上潛水裝、背上氣瓶，檢查一下面鏡。'); return; }
       if (phase === 'gear') { ride(); if (pt > 1.8) { phase = 'sail'; pt = 0; k = 0; btns(); msg('船慢慢開出海，風吹過來好舒服～'); sfx('whoosh'); } return; }
       if (phase === 'sail') { k = Math.min(1, k + dt * 4.2 / L); boatAt(B, k, t); ride(); if (MP.on) MP.net.send({ t: 'diveboat', k: +k.toFixed(3) }); if (k >= 1 && pt > 1) { pt = 0; jump(); } return; }
       if (phase === 'jump') { boatAt(B, 1, t); const f = Math.min(1, pt / 0.9);
         if (roll.done) { list.forEach(c => { c.tilt = 0; c.y = -2.2; }); return; } /* 已經入水、等畫面變藍：角度歸零（不然會倒著游到海底）、沉到水面下 */
         roll.forEach(({ c, d, sx, sz }) => { c.x = d.x + sx * 1.3 * f; c.z = d.z + sz * 1.3 * f; c.y = d.y + Math.sin(f * Math.PI) * 0.5 - f * (d.y + 0.6); c.tilt = f * 2.6 * (slotOf(c) ? -1 : 1); });
         if (pt > 0.85 && !roll.done) { roll.done = 1; list.forEach(c => { splash(new THREE.Vector3(c.x, 0.02, c.z), 18, null, 1.2); c.tilt = 0; }); sfx('splash'); dive(); } return; }
-      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(`到海底了！用搖桿游，找找今天藏在海底的寶物（${diveMarks.length} 個）。氣瓶可以用 4 分鐘。`); } return; }
+      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; mode('swim'); pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(diveMarks.length ? '到海底了！推搖桿游，跟著箭頭找寶物' : '到海底了！今天的寶物都找到了，慢慢逛吧'); } return; }
       if (phase === 'swim') {
         air -= dt; if (air <= 0) { up(); return; }
         const p = me(), yaw = view.yaw; let jx = joy.x, jy = joy.y; if (keys.has('w') || keys.has('arrowup')) jy -= 1; if (keys.has('s') || keys.has('arrowdown')) jy += 1; if (keys.has('a') || keys.has('arrowleft')) jx -= 1; if (keys.has('d') || keys.has('arrowright')) jx += 1; const mag = Math.min(1, Math.hypot(jx, jy));
-        if (mag > 0.12) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = fx * -jy + -fz * jx, dz = fz * -jy + fx * jx, L2 = Math.hypot(dx, dz) || 1; let nx = p.x + dx / L2 * DIVE_SP * mag * dt, nz = p.z + dz / L2 * DIVE_SP * mag * dt;
+        if (mag > 0.12) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = fx * -jy + -fz * jx, dz = fz * -jy + fx * jx, L2 = Math.hypot(dx, dz) || 1; const sp = DIVE_SP * (st.run ? 1.7 : 1) * mag; let nx = p.x + dx / L2 * sp * dt, nz = p.z + dz / L2 * sp * dt;
           const lx = nx - DIVE.U.x, lz = nz - DIVE.U.z, r = Math.hypot(lx, lz); if (r > DIVE.R - 1.5) { nx = DIVE.U.x + lx / r * (DIVE.R - 1.5); nz = DIVE.U.z + lz / r * (DIVE.R - 1.5); }
           p.x = nx; p.z = nz; turnTo2(p, Math.atan2(dx, dz), dt); p.moving = true; } else p.moving = false;
         /* 高度：離沙地 1.2 公尺；經過珊瑚、沉船時浮到它上面 */
@@ -4397,12 +4413,12 @@ function actDive() {
         if (two && !you().remote && !you().ghost) { const q = you(), tx = p.x + Math.cos(p.ry) * 1.1, tz = p.z - Math.sin(p.ry) * 1.1, d = Math.hypot(tx - q.x, tz - q.z); if (d > 0.2) { q.x += (tx - q.x) * Math.min(1, dt * 1.6); q.z += (tz - q.z) * Math.min(1, dt * 1.6); turnTo2(q, Math.atan2(tx - q.x, tz - q.z), dt); q.moving = true; } else { q.moving = false; turnTo2(q, p.ry, dt); } q.y += (seabed(q.x, q.z) + 1.25 + Math.sin(t * 1.2 + 1) * 0.08 - q.y) * Math.min(1, dt * 2); } /* 沒連線：另一半跟在旁邊游 */
         bub -= dt; if (bub <= 0) { bub = 1.6 + Math.random(); list.forEach(c => burst('bubble', headPos(c, 0.75), 3, 0.08)); }
         diveMarks.forEach(m => { m.rotation.y += dt; m.userData.glow.material.opacity = 0.18 + Math.sin(t * 3) * 0.1; });
-        $('#ap-title').textContent = `🤿 潛水・氣瓶 ${Math.ceil(air / 60 * 10) / 10 > 0 ? Math.floor(air / 60) + ':' + String(Math.floor(air % 60)).padStart(2, '0') : '0:00'}`;
+gauge();
         btns(); return; }
       if (phase === 'rise') { list.forEach(c => { c.y += dt * 1.6; c.moving = true; }); if (pt > 2.4 && !this.rose) { this.rose = 1; surface(); } return; }
       if (phase === 'home') { k = Math.max(0, k - dt * 4.2 / L); boatAt(B, k, t); B.rotation.y += Math.PI; B.updateMatrixWorld(true); ride(); if (MP.on) MP.net.send({ t: 'diveboat', k: +k.toFixed(3), back: 1 }); if (k <= 0) { const H = B.userData.home; B.position.set(H.x, -0.12, H.z); B.rotation.set(0, H.ry, 0); B.updateMatrixWorld(true); ride(); phase = 'done'; endAct(); } }
     },
-    end() { const H = B.userData.home; B.position.set(H.x, -0.12, H.z); B.rotation.set(0, H.ry, 0); B.userData.busy = false; DV.under = false; showDiveMarks(false); W.deep.visible = false; $('#fade').style.background = '';
+    end() { const H = B.userData.home; B.position.set(H.x, -0.12, H.z); B.rotation.set(0, H.ry, 0); B.userData.busy = false; DV.under = false; mode(''); showDiveMarks(false); W.deep.visible = false; $('#fade').style.background = '';
       cs().forEach(c => { diveGear(c, false); c.tilt = 0; c.av.setPose('stand'); if (Math.hypot(c.x - DIVE.U.x, c.z - DIVE.U.z) < 80 || !canStand(c.x, c.z)) { c.x = DIVE.boat.x; c.z = DOCK.z0 + 0.5; c.glide = null; } });
       if (got || phase === 'done') addMemo('🤿', two ? '一起搭船出海潛水' : '搭船出海潛水'); },
   });
