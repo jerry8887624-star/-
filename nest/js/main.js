@@ -51,8 +51,14 @@ const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
    App 模式下用螢幕的大視窗高度（100lvh）量真正的高度，畫面、標籤、點擊位置都用這個高度 */
 const STANDALONE = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
 const _vprobe = document.createElement('div'); _vprobe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100vh;height:100lvh;visibility:hidden;pointer-events:none'; document.documentElement.appendChild(_vprobe);
-let vpH = innerHeight;
-function measureVP() { vpH = innerHeight; if (STANDALONE) { const h = _vprobe.offsetHeight; if (h > vpH && h < vpH * 1.4) vpH = h; } }
+let vpH = innerHeight; if (STANDALONE) document.documentElement.classList.add('app');
+function measureVP() {
+  vpH = innerHeight; if (!STANDALONE) return document.documentElement.style.removeProperty('--app-h');
+  /* iOS 26 主畫面 App：App 的高度少算了狀態列那一段（約 62pt），畫面從頂端畫到離底 62pt 就停了。改用螢幕本身的高度（直拿取長邊、橫拿取短邊） */
+  const port = innerHeight >= innerWidth, full = port ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  for (const h of [_vprobe.offsetHeight, full]) if (h > vpH && h <= innerHeight + 140) vpH = h;
+  document.documentElement.style.setProperty('--app-h', vpH + 'px');
+}
 function resize() {
   measureVP(); R.setSize(innerWidth, vpH, false); cam.aspect = innerWidth / vpH;
   /* 直式手機畫面很窄：把視角放大（左右至少看得到約 62 度，上下最多 72 度），風箏、牆上的相框才看得到 */
