@@ -239,7 +239,7 @@ export class Island {
     if (!s.ready) return;
     switch (m.t) {
       case 'pos': {
-        const p = { x: num(m.x, -60, 60), z: num(m.z, -60, 60), ry: num(m.ry, -100, 100), y: m.y == null ? null : num(m.y, -5, 10), sc: m.sc === 'in' ? 'in' : 'out',
+        const p = { x: num(m.x, -60, 90), z: num(m.z, -270, 60), ry: num(m.ry, -100, 100), y: m.y == null ? null : num(m.y, -40, 10), sc: m.sc === 'in' ? 'in' : 'out',
           pose: ['stand', 'sit', 'lie', 'swing', 'recline', 'floor', 'crouch', 'hold', 'ride', 'swim'].includes(m.pose) ? m.pose : 'stand', mv: m.mv ? 1 : 0, act: String(m.act || '').slice(0, 16), hand: String(m.hand || '').slice(0, 8), fl: m.fl ? 1 : 0, tilt: num(m.tilt, -1, 1) };
         s.pos = p; this.bcast({ t: 'pos', id: s.id, ...p }, s); break;
       }
