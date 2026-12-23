@@ -310,7 +310,7 @@ body.calm #joy { opacity: .55; transition: opacity 1.2s ease; }
 
 #ui-pick .ghost[aria-pressed="true"] { background: var(--rose); color: #fff; border-color: var(--rose); }
 /* 視窗內容很多時，每一列都保持自己的高度（分頁列有 overflow 會被擠成 0 高，整排看不見） */
-#dlg-body { grid-auto-rows: max-content; align-content: start; }
+#dlg-body { grid-auto-rows: max-content; align-content: start; grid-template-columns: minmax(0, 1fr); } /* 一欄、不能被裡面太寬的東西（衣櫃的分類一排）撐開，不然右邊會被切掉 */
 #dlg-body .tabs { flex: none; min-height: max-content; }
 
 /* 線條圖示：跟著文字顏色、粗細一致 */
