@@ -7,6 +7,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { Avatar as HeadMaker, HAIR_COLORS, SKINS, heartMesh, HATS, NECKS, EARS } from './avatar.js';
 import { toonGrad } from './models.js';
+import { bodyProfile, buildNeckwear } from './neckwear.js';
 
 export { HAIRS, HAIR_COLORS, SKINS, HEADS, EYES, MOUTHS, CHEEKS, ACCS, GLASSES, GLASSES_P, HATS, NECKS, EARS, heartMesh } from './avatar.js';
 
@@ -26,6 +27,10 @@ const BODIES = {
   waistcoat: { id: 'cocktail-server-eb211b', auto: 1 }, blazer: { id: 'front-desk-clerk-99f0c2', auto: 1 }, yukata: { id: 'townswoman-5ca8b5', auto: 1 },
   knit: { id: 'motel-clerk-950c39', auto: 1 }, puffer: { id: 'parent-chaperone-79e535', auto: 1 }, apron: { id: 'barista-505240', auto: 1 },
   wetsuit: { id: 'swimmer-in-a-wetsuit-9fca8f', auto: 1 }, witch: { id: 'kid-witch-01c770', auto: 1 }, gardener: { id: 'village-gardener-9f7af6', auto: 1 },
+  skier: { id: 'skier-e7ad44', auto: 1 }, skisuit: { id: 'piste-patroller-cef4c2', auto: 1 }, parka: { id: 'lift-operator-899cf8', auto: 1 }, overcoat: { id: 'commuter-381e7f', auto: 1 },
+  scuba: { id: 'scuba-diver-bdd1c8', auto: 1 }, lifeguard: { id: 'lifeguard-321302', auto: 1 },
+  tux: { id: 'el-catr-n-be48ea', auto: 1 }, gown: { id: 'high-roller-9d0aa1', auto: 1 }, attendant: { id: 'flight-attendant-befaf4', auto: 1 }, whitesuit: { id: 'lounge-crooner-ad77ec', auto: 1 },
+  magician: { id: 'stage-magician-2ecd48', auto: 1 }, rosegown: { id: 'la-catrina-b427ca', auto: 1 }, cheer: { id: 'cheerleader-90875e', auto: 1 }, dotdress: { id: 'china-cueca-dancer-c1707a', auto: 1 },
 };
 // 衣服：kind = 'casual' 休閒、'pj' 睡衣、'couple' 情侶裝（兩個人穿一樣）
 export const OUTFITS = [
@@ -75,8 +80,33 @@ export const OUTFITS = [
   { name: '小巫師斗篷', kind: 'season', body: 'witch', price: 180 },
   { name: '情侶花襯衫', kind: 'couple', body: 'aloha', price: 0 },
   { name: '情侶風衣', kind: 'couple', body: 'trench', price: 300 },
+  /* 0.35：冬季、潛水／海灘、約會正裝、更多情侶裝 */
+  { name: '海軍藍滑雪外套', kind: 'winter', body: 'skier', price: 0 },
+  { name: '滑雪外套・櫻花粉', kind: 'winter', body: 'skier', price: 150, tint: { coat: '#f2a9bf' } },
+  { name: '滑雪外套・奶油白', kind: 'winter', body: 'skier', price: 150, tint: { coat: '#efe8da' } },
+  { name: '紅色滑雪連身裝', kind: 'winter', body: 'skisuit', price: 180 },
+  { name: '長版派克大衣', kind: 'winter', body: 'parka', price: 220 },
+  { name: '派克大衣・燕麥', kind: 'winter', body: 'parka', price: 220, tint: { coat: '#d8c7a8' } },
+  { name: '灰色大衣＋圍巾', kind: 'winter', body: 'overcoat', price: 200 },
+  { name: '大衣・駝色', kind: 'winter', body: 'overcoat', price: 200, tint: { coat: '#b98d5e' } },
+  { name: '水肺潛水裝', kind: 'island', body: 'scuba', price: 0 },
+  { name: '救生員', kind: 'island', body: 'lifeguard', price: 0 },
+  { name: '救生員・珊瑚紅', kind: 'island', body: 'lifeguard', price: 120, tint: { top: '#f0786a' } },
+  { name: '黑色燕尾禮服', kind: 'date', body: 'tux', price: 300 },
+  { name: '白色西裝', kind: 'date', body: 'whitesuit', price: 280 },
+  { name: '魔術師禮服', kind: 'date', body: 'magician', price: 260 },
+  { name: '翡翠綠晚禮服', kind: 'date', body: 'gown', price: 300 },
+  { name: '晚禮服・香檳金', kind: 'date', body: 'gown', price: 300, tint: { coat: '#e8d3a2' } },
+  { name: '玫瑰紅晚禮服', kind: 'date', body: 'rosegown', price: 300 },
+  { name: '海軍藍小洋裝', kind: 'date', body: 'attendant', price: 240 },
+  { name: '圓點舞裙', kind: 'date', body: 'dotdress', price: 220 },
+  { name: '天藍啦啦隊裙', kind: 'date', body: 'cheer', price: 200 },
+  { name: '情侶滑雪外套', kind: 'couple', body: 'skier', price: 250, tint: { coat: '#c8323c' }, heart: true },
+  { name: '情侶派克大衣', kind: 'couple', body: 'parka', price: 280, heart: true },
+  { name: '情侶潛水裝', kind: 'couple', body: 'scuba', price: 200, heart: true },
+  { name: '情侶救生員', kind: 'couple', body: 'lifeguard', price: 150, heart: true },
 ];
-export const KIND_NAMES = { casual: '日常', island: '海島度假', out: '外出', season: '季節節慶', pj: '睡衣', couple: '情侶裝' };
+export const KIND_NAMES = { casual: '日常', island: '海島度假', out: '外出', winter: '冬季', date: '約會正裝', season: '季節節慶', pj: '睡衣', couple: '情侶裝' };
 const CASUAL = OUTFITS.map((o, i) => (o.kind === 'casual' || o.kind === 'island') && !o.price ? i : -1).filter(i => i >= 0); /* 隨機只抽免費的 */
 const freeOf = (arr, chance) => { const f = arr.map((x, i) => i && !x.p ? i : -1).filter(i => i > 0); return Math.random() < chance ? f[Math.floor(Math.random() * f.length)] : 0; };
 
@@ -215,13 +245,17 @@ export class Avatar {
     this.root.rotation.set(0, 0, 0); this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0); this.root.updateMatrixWorld(true);
     // 換上 Q 版頭：原本的頭縮到看不見，我們的頭掛在頭骨上
     const hb = bones.Head; hb.scale.setScalar(0.01); model.updateMatrixWorld(true);
-    const maker = new HeadMaker({ ...look, outfit: 0, acc: look.acc | 0 }), head = maker.head; head.parent.remove(head); head.position.set(0, 0, 0);
+    const maker = new HeadMaker({ ...look, outfit: 0, acc: look.acc | 0, neck: 0 }), head = maker.head; head.parent.remove(head); head.position.set(0, 0, 0);
     const holder = new THREE.Group(); holder.add(head); hb.add(holder);
     const hw = hb.getWorldPosition(new THREE.Vector3()), tgt = hw.clone().add(V(0, HEAD_SIZE * 0.33, 0.01));
     holder.position.copy(hb.worldToLocal(tgt.clone()));
     hb.getWorldQuaternion(_q); this.root.getWorldQuaternion(_q2); holder.quaternion.copy(_q.invert().multiply(_q2));
     const ws = hb.getWorldScale(new THREE.Vector3()); holder.scale.setScalar(HEAD_SIZE / 0.84 / ws.x);
     this.head = head; this.headHolder = holder; this.halo = maker.halo;
+    /* 項鍊／圍巾：量這件衣服的脖子和胸口，貼著身體做，掛在胸口的骨頭上（跟著身體動） */
+    const nk = (look.neck | 0) % NECKS.length; this.neckwear = null;
+    if (nk) { const chin = this.root.worldToLocal(tgt.clone()).y - 0.42 * 0.95 * HEAD_SIZE / 0.84, P = bodyProfile(model, this.root, chin - 0.4, chin + 0.03), nw = buildNeckwear(nk, P, chin), sp = bones.Spine2 || bones.Neck;
+      const hold = new THREE.Group(); sp.add(hold); hold.applyMatrix4(new THREE.Matrix4().copy(sp.matrixWorld).invert().multiply(this.root.matrixWorld)); hold.add(nw); this.neckwear = hold; nw.traverse(o => { if (o.isMesh) o.userData.avatar = this; }); }
     head.traverse(o => { if (o.isMesh) o.userData.avatar = this; });
     // 睡帽、情侶裝的愛心
     if (out.cap) { const capG = new THREE.Group(), cm = new THREE.MeshToonMaterial({ color: out.cap, gradientMap: toonGrad() }); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.62, 16, 1, true), cm); cone.position.y = 0.5; cone.rotation.z = -0.35; capG.add(cone); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.07, 8, 20), new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: toonGrad() })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.22; capG.add(rim); const pom = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), rim.material); pom.position.set(0.32, 0.74, 0); capG.add(pom); capG.position.y = 0.12; head.add(capG); }
