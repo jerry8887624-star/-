@@ -1122,9 +1122,10 @@ async function buildDive(S, W) {
     fragmentShader: 'uniform float uTime; varying vec2 vP; void main(){ float w = sin(vP.x*0.9+uTime*1.3)*sin(vP.y*0.8-uTime*1.1) + sin(vP.x*2.3-uTime*2.0)*sin(vP.y*2.1+uTime*1.7)*0.5; float r = length(vP); vec3 c = mix(vec3(0.55,0.86,0.95), vec3(0.92,1.0,1.0), smoothstep(0.6,1.3,w)); gl_FragColor = vec4(c, (0.55 + 0.25*smoothstep(0.6,1.3,w)) * (1.0 - smoothstep(30.0, 60.0, r))); }' });
   const surf = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), surfM); surf.rotation.x = Math.PI / 2; surf.position.set(U.x, U.y + 17, U.z); surf.renderOrder = 2; G.add(surf); W.deepSurf = surfM;
   /* 從水面照下來的光束 */
-  const rayM = new THREE.MeshBasicMaterial({ color: '#d8f6ff', transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  const rc = document.createElement('canvas'); rc.width = 4; rc.height = 64; { const x = rc.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#777'); g.addColorStop(0.85, '#000'); x.fillStyle = g; x.fillRect(0, 0, 4, 64); } /* 光束往下慢慢淡掉，不會蓋住海底 */
+  const rayM = new THREE.MeshBasicMaterial({ color: '#d8f6ff', alphaMap: new THREE.CanvasTexture(rc), transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
   W.deepRays = [];
-  for (let i = 0; i < 9; i++) { const a = i * 2.39, r = 3 + (i % 4) * 4.2, ray = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6 + (i % 3) * 0.5, 20, 10, 1, true), rayM); ray.position.set(U.x + Math.cos(a) * r, U.y + 8, U.z + Math.sin(a) * r); ray.rotation.z = 0.18; ray.rotation.y = 0.4; ray.userData.ph = i; G.add(ray); W.deepRays.push(ray); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.39, r = 3 + (i % 4) * 4.2, ray = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.8 + (i % 3) * 0.25, 20, 14, 1, true), rayM); ray.position.set(U.x + Math.cos(a) * r, U.y + 8, U.z + Math.sin(a) * r); ray.rotation.z = 0.18; ray.rotation.y = 0.4; ray.userData.ph = i; G.add(ray); W.deepRays.push(ray); }
   /* 擋路的東西：[x, z, 半徑, 頂部高度]；游到上面會自己浮高一點 */
   const OB = W.deepObst = [];
   const put = (key, dx, dz, ry, s, o2 = {}) => { const x = U.x + dx, z = U.z + dz; return one(G, key, x, z, ry, s, { y: seabed(x, z) + (o2.dy || 0) }).then(o => { if (!o) return o; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); if (!o2.thru) OB.push([x, z, o2.r ?? Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42, b.max.y]); if (o2.tilt) o.rotation.z = o2.tilt; return o; }); };

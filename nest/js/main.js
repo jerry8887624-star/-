@@ -3049,7 +3049,7 @@ function frame() {
   updateCam(dt);
   tickSpots();
   saveT += dt; if (saveT > 1) { saveT = 0; $('#clock').innerHTML = clockHtml(); }
-  applyDeep(); renderFrame(R, curS(), cam, nightK);
+  applyDeep(); renderFrame(R, curS(), cam, DV.under ? 0 : nightK);
 }
 
 // 用情侶碼加入另一半的小島
@@ -4362,7 +4362,7 @@ function actDive() {
   /* 下水：從船邊往後翻 → 畫面變藍 → 到海底 */
   const jump = () => { phase = 'jump'; pt = 0; btns(); msg('三、二、一 —— 往後一倒，翻進海裡！'); roll = cs().map(c => { const d = deckPt(B, slotOf(c)), side = slotOf(c) ? 1 : -1, sx = Math.cos(d.ry) * side, sz = -Math.sin(d.ry) * side; return { c, d, sx, sz }; }); };
   const dive = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = true; W.deep.visible = true; showDiveMarks(true);
-      cs().forEach(c => { const j = slotOf(c), x = DIVE.U.x + (j ? 0.9 : -0.9), z = DIVE.U.z - 9; c.x = x; c.z = z; c.y = seabed(x, z) + 9; c.ry = 0; c.av.setPose('swim'); c.glide = null; });
+      cs().forEach(c => { const j = slotOf(c), x = DIVE.U.x + (j ? 0.9 : -0.9), z = DIVE.U.z - 9; c.x = x; c.z = z; c.y = seabed(x, z) + 9; c.ry = 0; c.tilt = 0; c.av.setPose('swim'); c.glide = null; });
       phase = 'down'; pt = 0; view.yaw = Math.PI; view.pitch = 0.32; msg('慢慢往下潛，四周越來越藍，光從上面一條一條照下來…'); }, 650).then(() => { f.style.background = ''; }); };
   const up = () => { if (phase !== 'swim') return; phase = 'rise'; pt = 0; setBtns([]); msg(air <= 0 ? '氣瓶快沒氣了，慢慢浮上去。' : '慢慢浮上去，一邊吐泡泡。'); };
   const surface = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = false; showDiveMarks(false); W.deep.visible = [...allChars()].some(c => c.remote && c.act === 'dive' && c.y != null && c.y < -3);
@@ -4371,7 +4371,7 @@ function actDive() {
     move: true, back: [DIVE.boat.x, DOCK.z0 + 0.5],
     focus: () => { const r = me().av.root.position; return phase === 'swim' || phase === 'down' || phase === 'rise' ? new THREE.Vector3(r.x, r.y + 0.35, r.z) : phase === 'board' || phase === 'gear' ? new THREE.Vector3(r.x, r.y + 1, r.z) : B.position.clone().add(new THREE.Vector3(0, 1.4, 0)); },
     near: () => phase === 'swim' || phase === 'down' || phase === 'rise' ? 0.85 : phase === 'sail' || phase === 'home' || phase === 'jump' ? 1.4 : 0.9,
-    camFloor: (x, z) => DV.under ? seabed(x, z) + 0.5 : standH(x, z) + 0.6,
+    camFloor: (x, z) => { if (!DV.under) return standH(x, z) + 0.6; let h = seabed(x, z) + 0.5; for (const [ox, oz, r, top] of W.deepObst || []) if (Math.hypot(x - ox, z - oz) < r + 0.4) h = Math.max(h, top + 0.4); return h; }, /* 鏡頭不鑽進礁石、沉船裡 */
     camSpeed: () => phase === 'swim' ? 4 : 2.5,
     noExit: () => { if (phase === 'board' || phase === 'gear') return false; if (phase === 'swim') { up(); return '先慢慢浮上去喔'; } if (phase === 'sail') { phase = 'home'; pt = 0; cs().forEach(c => diveGear(c, false)); btns(); return '好，船掉頭開回碼頭'; } if (phase === 'jump' || phase === 'down') { quit = true; return '一到水底就浮上去'; } return phase === 'home' ? '船正在開回碼頭' : '等一下下'; }, /* 半路按離開：船掉頭；已經下水：馬上浮上去 */
     btns: [],
@@ -4381,6 +4381,7 @@ function actDive() {
       if (phase === 'gear') { ride(); if (pt > 1.8) { phase = 'sail'; pt = 0; k = 0; btns(); msg('船慢慢開出海，風吹過來好舒服～'); sfx('whoosh'); } return; }
       if (phase === 'sail') { k = Math.min(1, k + dt * 4.2 / L); boatAt(B, k, t); ride(); if (MP.on) MP.net.send({ t: 'diveboat', k: +k.toFixed(3) }); if (k >= 1 && pt > 1) { pt = 0; jump(); } return; }
       if (phase === 'jump') { boatAt(B, 1, t); const f = Math.min(1, pt / 0.9);
+        if (roll.done) { list.forEach(c => { c.tilt = 0; c.y = -2.2; }); return; } /* 已經入水、等畫面變藍：角度歸零（不然會倒著游到海底）、沉到水面下 */
         roll.forEach(({ c, d, sx, sz }) => { c.x = d.x + sx * 1.3 * f; c.z = d.z + sz * 1.3 * f; c.y = d.y + Math.sin(f * Math.PI) * 0.5 - f * (d.y + 0.6); c.tilt = f * 2.6 * (slotOf(c) ? -1 : 1); });
         if (pt > 0.85 && !roll.done) { roll.done = 1; list.forEach(c => { splash(new THREE.Vector3(c.x, 0.02, c.z), 18, null, 1.2); c.tilt = 0; }); sfx('splash'); dive(); } return; }
       if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(`到海底了！用搖桿游，找找今天藏在海底的寶物（${diveMarks.length} 個）。氣瓶可以用 4 分鐘。`); } return; }
@@ -4407,7 +4408,7 @@ function actDive() {
   });
 }
 /* 每一格（不管自己有沒有在潛水）：另一半的潛水裝、船跟著另一半、水下的霧和顏色 */
-const _deepFog = new THREE.Color('#1b6d96'), _deepBg = new THREE.Color('#165a80');
+const _deepFog = new THREE.Color('#3aa3c8'), _deepBg = new THREE.Color('#3aa3c8');
 function tickDive(dt) {
   if (!W?.diveBoat) return; const B = W.diveBoat, t = performance.now() / 1000;
   const rs = [...allChars()].filter(c => c.remote);
@@ -4425,7 +4426,9 @@ function tickDive(dt) {
 function applyDeep() {
   const on = scene === 'out' && DV.under; if (!W?.sky) return;
   W.sky.g.visible = !on;
-  if (on) { OUT.fog.color.copy(_deepFog); OUT.fog.near = 3; OUT.fog.far = 30; OUT.background = _deepBg; } else if (OUT.background === _deepBg) OUT.background = null;
+  if (on) { OUT.fog.color.copy(_deepFog); OUT.fog.near = 12; OUT.fog.far = 62; OUT.background = _deepBg;
+    /* 海底的光固定是清澈的白天：不跟著島上的清晨、晚上、下雨變暗變黃 */
+    W.sunL.color.set('#dcf5ff'); W.sunL.intensity = 2.3; W.sunL.target.position.y = DIVE.U.y; W.sunL.position.copy(W.sunL.target.position).add(v3.set(18, 60, 30)); W.hemi.color.set('#d4f3ff'); W.hemi.groundColor.set('#a9c4b4'); W.hemi.intensity = 1.5; } else if (OUT.background === _deepBg) OUT.background = null;
 }
 
 // ================= 海邊：冰淇淋車、沖腳、獨木舟、立式划槳 =================
