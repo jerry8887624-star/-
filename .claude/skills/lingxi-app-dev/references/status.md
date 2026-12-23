@@ -3,7 +3,7 @@
 更新：2026-10-29。新對話接手時先讀這份，再照 SKILL.md 的流程做。
 
 ## 版本與網址
-- 目前版本：1.28（`data/changes.json` 最上面那筆，v = `2026.11.19`）。
+- 目前版本：1.30（`data/changes.json` 最上面那筆，v = `2026.12.20`）。畫面頁尾 `#appVer` 與設定面板「關於靈犀」會顯示 `n`，所以每次發布一定要遞增 `n` 並填 `d`。
 - 正式網址：**https://lingxi-397.pages.dev/**（Cloudflare Pages，從 GitHub `main` 自動部署，建置輸出目錄 `divination`，沒有建置命令）。
 - 新網址寫在 `divination/data/site.json`，build.py 會帶入 `SITE_URL`、og 標籤，並產生 `old-site.html`。
 - 舊網址 `…github.io/-/divination/` 現在只放輕量搬家頁：`deploy.yml` 把 `divination/old-site.html` 複製成舊網址的 index.html。來源是 `divination/move.html`，裡面的 `/*SITE_URL*/` 會被替換掉。
@@ -50,6 +50,7 @@
 - 使用者要求：此類內部優化的更新紀錄只寫「優化改名系統」，不寫細節。
 - 1.28：生肖喜忌改用林予凡 2026 輔大中文碩論頁104–106 的十二生肖表（`ZRULE`＋`POOLK` 部件鍵）；天運加看總格；依該論文字庫與康熙推算修正 11 字筆畫（政紫淵鼎節緒繡郎導即者）。使用者提供的 PDF 不存進 repo。
 - 劉采蓴 2025 台科大 EMBA 碩論（姓名靈動→MBTI，LLM）：只放進說明文獻；其部件靈動表論文註明不公開，無資料可用，不納入計分。
+- 名字好聽度（1.29）：`BADWORD` 字面詞硬篩；`soundClash()` 用 `GC.PY`（聲母,去介音的韻；pinyin-pro 產生，姓氏用姓氏讀音並手改單/區/解/查/仇）罰疊韻、雙聲；名字第一字為前 20 大姓扣分；`POOLC` 降級改為 −8 且不可同時在 `POOLA`。抽樣法：10 姓 × 5 生辰各 20 名，人工看＋統計。用字檢查卡新增「音韻」。axe 要等卡片淡入動畫結束（約 1 秒）再跑，否則會誤報對比。
 - 文獻：ndltd.ncl.edu.tw 有圖形驗證碼、清大 ETD 有機器人檢查，不要嘗試繞過，請使用者下載 PDF 給你；已加進環境的允許網站：ndltd.ncl.edu.tw、etd.lib.nthu.edu.tw、openaccess.library.uitm.edu.my。以前，只能從搜尋摘要引用（張瀚 2015、張子亮、雲科大〈以姓名筆劃論吉凶為例〉、清大〈依字義推估年齡〉、鄭宇寰《甲子生肖體用姓名學》）。
 
 ## 音訊（目前做法）
