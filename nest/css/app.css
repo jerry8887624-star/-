@@ -657,3 +657,12 @@ body.slim-act .hud-top > .chips { visibility: hidden; }
 body.dv-ride #joy, body.dv-ride #btn-run, body.dv-ride #btn-flash, body.dv-swim #btn-flash { visibility: hidden !important; }
 @media (orientation: landscape) and (max-height: 500px) { #act-panel.slim #ap-btns { right: calc(150px + var(--safe-r)); bottom: calc(24px + var(--safe-b)); } }
 body.slim-act #toast { top: calc(200px + var(--safe-t)); } /* 不跟活動文字疊在一起 */
+
+/* 跨年倒數 */
+#ny-count { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 60; pointer-events: none; text-align: center; color: #fff; text-shadow: 0 2px 10px rgba(40, 20, 60, .65), 0 0 2px rgba(40, 20, 60, .8); display: grid; justify-items: center; line-height: 1.1; white-space: nowrap; }
+#ny-count small { font-size: 18px; font-weight: 700; } #ny-count b { font-size: 34px; font-variant-numeric: tabular-nums; }
+#ny-count.big b { font-size: 150px; animation: nypop .9s ease-out both; }
+#ny-count.done b { font-size: 84px; } #ny-count.done small { font-size: 26px; margin-top: 6px; }
+@keyframes nypop { 0% { transform: scale(1.7); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 100% { transform: scale(.92); opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { #ny-count.big b { animation: none; } }
+@media (max-width: 370px) { .slim .dv-air { width: 36px; } .slim .dv-n { font-size: 12px; } #act-panel.slim { max-width: calc(100vw - 16px); } }

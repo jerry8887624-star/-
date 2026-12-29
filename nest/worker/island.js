@@ -246,6 +246,7 @@ export class Island {
       case 'emo': if (this.gap(s, 'emo', 300)) return; this.bcast({ t: 'emo', id: s.id, k: String(m.k || '').slice(0, 12), d: num(m.d, 0.3, 8) }, s); break;
       case 'fx': if (this.gap(s, 'fx', 150)) return; this.bcast({ t: 'fx', id: s.id, k: String(m.k || '').slice(0, 12), a: m.a == null ? null : num(m.a, -1e6, 1e6) }, s); break;
       case 'boat': if (this.gap(s, 'boat', 120)) return; this.bcast({ t: 'boat', x: num(m.x, -80, 80), z: num(m.z, -80, 80), ry: num(m.ry, -100, 100), home: m.home ? 1 : 0 }, s); break;
+      case 'diveboat': if (this.gap(s, 'diveboat', 40)) return; this.bcast({ t: 'diveboat', id: s.id, k: num(m.k, 0, 1), back: m.back ? 1 : 0 }, s); break; /* 潛水船開到哪：岸上的另一半也看得到船在動 */
       case 'item': this.bcast({ t: 'item', id: s.id, k: String(m.k || '').slice(0, 12) }, s); break;
       case 'say': { // 朋友之間的一句話（40 字內，過濾）
         if (this.gap(s, 'say', 1200)) return send(s, { t: 'err', why: 'slow' }); const r = checkChat(m.text); if (!r.ok) return send(s, { t: 'err', why: r.why });

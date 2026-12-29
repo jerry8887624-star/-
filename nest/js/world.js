@@ -5,7 +5,7 @@ import { groundH, standH, shoreR, sandAmt, walkable, DOCK, HILL, LAND_Y, YOGA, K
 const P2 = ([x, z]) => ({ x, z }), dIn = (x, z) => [x * (K - 1), z * (K - 1)], dSh = (x, z) => { const [a, b] = shr(x, z); return [a - x, b - z]; };
 function mv(o, [dx, dz]) { if (Array.isArray(o)) return typeof o[0] === 'number' ? [o[0] + dx, o[1] + dz, ...o.slice(2)] : o.map(v => mv(v, [dx, dz])); if (!o || typeof o !== 'object') return o; const r = {}; for (const [k, v] of Object.entries(o)) r[k] = /^(x|x0|x1|boatX)$/.test(k) && typeof v === 'number' ? v + dx : /^(z|z0|z1|boatZ)$/.test(k) && typeof v === 'number' ? v + dz : typeof v === 'object' ? mv(v, [dx, dz]) : v; return r; }
 const DDX = shr(27, 0)[0] - 27; /* 碼頭往外移的距離 */
-import { M, load, one, fitTop, topAt, TABLE_OVER, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
+import { M, load, cloneModel, one, fitTop, topAt, TABLE_OVER, scatter, animal, toon, CIRCLES, BOXES, animals, mixers, props } from './models.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { FAIR, buildFair, gateOf } from './fair.js';
@@ -1095,9 +1095,14 @@ export const DIVE = { boat: { x: DOCK.x0 + 10, z: DOCK.z0 - 1.15, ry: Math.PI / 
 export const DIVE_DECK = [[-0.5, 1.55], [0.5, 1.55]];
 /* 海底的高度（世界座標）：起伏的沙地，外圍慢慢升高變成一圈礁壁 */
 export function seabed(x, z) {
-  const U = DIVE.U, lx = x - U.x, lz = z - U.z, r = Math.hypot(lx, lz);
-  return U.y + Math.sin(lx * 0.31) * Math.cos(lz * 0.27) * 0.35 + Math.sin(lx * 0.7 + lz * 0.5) * 0.12 + Math.pow(Math.max(0, r - DIVE.R + 2) / 8, 2) * 6;
+  const U = DIVE.U, lx = x - U.x, lz = z - U.z, e = deepEdge(lx, lz), q = Math.hypot(lx, lz - CITY.z), w = Math.min(1, Math.max(0, (q - 8) / 5)); /* 古城廣場是平的 */
+  return U.y + (Math.sin(lx * 0.31) * Math.cos(lz * 0.27) * 0.35 + Math.sin(lx * 0.7 + lz * 0.5) * 0.12) * w + Math.pow(Math.max(0, e + 2) / 8, 2) * 6;
 }
+/* 海底失落古城：在礁區的另一頭（+z），兩個圓形的場地接在一起。z = 廣場中心，R = 半徑 */
+export const CITY = { z: 36, R: 20, lamps: [[-5.2, -4.2], [5.2, -4.2], [-5.2, 4.2], [5.2, 4.2]], throne: { z: 8, x: 0.85 },
+  spots: [[-9.2, -1.2], [9.4, 0.6], [-6.4, -9.6], [3.6, -11.4], [-8.4, 6.6], [2.4, 4.6]] };
+/* 離可以游的範圍邊緣多遠（負的 = 在裡面） */
+export function deepEdge(lx, lz) { return Math.min(Math.hypot(lx, lz) - DIVE.R, Math.hypot(lx, lz - CITY.z) - CITY.R); }
 /* 每天的寶物：候選位置（相對潛點中心），用日期挑 4 個 */
 export const DIVE_SPOTS = [[-3.6, -2.2], [6.4, -4.2], [9.5, 3.2], [-9.7, 5.5], [2.2, 9.5], [-3.6, 15.4], [12.5, -1.2], [-15, -2], [4.8, 15.2], [-6.8, 11.8], [0.8, -9.8], [14.2, 7.8]];
 const SEA_ROCKS = ['coral-pinnacle-0d9756', 'coral-bommie-772b22', 'brain-coral-head-7db21a', 'barrel-sponge-ab460c', 'soft-coral-tree-450af0', 'lettuce-coral-e16e43', 'sea-fan-bafd49', 'encrusted-reef-boulder-972d95'];
@@ -1110,7 +1115,7 @@ async function buildDive(S, W) {
   jobs.push(one(S, 'dive-marker-buoy-21beb7', D.buoy.x, D.buoy.z, 0, 0.8, { y: -1.1 }).then(o => { W.diveBuoy = o; }));
   /* ---- 海底 ---- */
   const G = new THREE.Group(); G.name = 'deep'; G.visible = false; S.add(G); W.deep = G; /* 平常藏起來（很遠，看不到），有人下水才打開 */
-  const N = 90, size = 84, geo = new THREE.PlaneGeometry(size, size, N, N); geo.rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(84, 124, 90, 132); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 20); /* 往古城那邊加長 */
   const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), sand = new THREE.Color('#e8d6a6'), sand2 = new THREE.Color('#d2bd8a'), rock = new THREE.Color('#8a9a8c');
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + U.x, z = pos.getZ(i) + U.z, h = seabed(x, z); pos.setX(i, x); pos.setZ(i, z); pos.setY(i, h);
     const n = Math.sin(x * 1.3) * Math.cos(z * 1.1) * 0.5 + 0.5; c.copy(sand).lerp(sand2, n * 0.6).lerp(rock, Math.min(1, Math.max(0, (h - U.y - 0.8) / 3))); col.set([c.r, c.g, c.b], i * 3); }
@@ -1119,8 +1124,8 @@ async function buildDive(S, W) {
   /* 從水裡往上看的水面：亮亮的、會閃 */
   const surfM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { uTime: { value: 0 } },
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float uTime; varying vec2 vP; void main(){ float w = sin(vP.x*0.9+uTime*1.3)*sin(vP.y*0.8-uTime*1.1) + sin(vP.x*2.3-uTime*2.0)*sin(vP.y*2.1+uTime*1.7)*0.5; float r = length(vP); vec3 c = mix(vec3(0.55,0.86,0.95), vec3(0.92,1.0,1.0), smoothstep(0.6,1.3,w)); gl_FragColor = vec4(c, (0.55 + 0.25*smoothstep(0.6,1.3,w)) * (1.0 - smoothstep(30.0, 60.0, r))); }' });
-  const surf = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), surfM); surf.rotation.x = Math.PI / 2; surf.position.set(U.x, U.y + 17, U.z); surf.renderOrder = 2; G.add(surf); W.deepSurf = surfM;
+    fragmentShader: 'uniform float uTime; varying vec2 vP; void main(){ float w = sin(vP.x*0.9+uTime*1.3)*sin(vP.y*0.8-uTime*1.1) + sin(vP.x*2.3-uTime*2.0)*sin(vP.y*2.1+uTime*1.7)*0.5; float r = length(vP); vec3 c = mix(vec3(0.55,0.86,0.95), vec3(0.92,1.0,1.0), smoothstep(0.6,1.3,w)); gl_FragColor = vec4(c, (0.55 + 0.25*smoothstep(0.6,1.3,w)) * (1.0 - smoothstep(38.0, 64.0, r))); }' });
+  const surf = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), surfM); surf.rotation.x = Math.PI / 2; surf.position.set(U.x, U.y + 17, U.z + 18); surf.renderOrder = 2; G.add(surf); W.deepSurf = surfM;
   /* 從水面照下來的光束 */
   const rc = document.createElement('canvas'); rc.width = 4; rc.height = 64; { const x = rc.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#777'); g.addColorStop(0.85, '#000'); x.fillStyle = g; x.fillRect(0, 0, 4, 64); } /* 光束往下慢慢淡掉，不會蓋住海底 */
   const rayM = new THREE.MeshBasicMaterial({ color: '#d8f6ff', alphaMap: new THREE.CanvasTexture(rc), transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
@@ -1128,7 +1133,7 @@ async function buildDive(S, W) {
   for (let i = 0; i < 9; i++) { const a = i * 2.39, r = 3 + (i % 4) * 4.2, ray = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.8 + (i % 3) * 0.25, 20, 14, 1, true), rayM); ray.position.set(U.x + Math.cos(a) * r, U.y + 8, U.z + Math.sin(a) * r); ray.rotation.z = 0.18; ray.rotation.y = 0.4; ray.userData.ph = i; G.add(ray); W.deepRays.push(ray); }
   /* 擋路的東西：[x, z, 半徑, 頂部高度]；游到上面會自己浮高一點 */
   const OB = W.deepObst = [];
-  const put = (key, dx, dz, ry, s, o2 = {}) => { const x = U.x + dx, z = U.z + dz; return one(G, key, x, z, ry, s, { y: seabed(x, z) + (o2.dy || 0) }).then(o => { if (!o) return o; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); if (!o2.thru) OB.push([x, z, o2.r ?? Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42, b.max.y]); if (o2.tilt) o.rotation.z = o2.tilt; return o; }); };
+  const put = (key, dx, dz, ry, s, o2 = {}) => { if (Math.abs(dx) < 5 && dz > 16) return Promise.resolve(null); /* 通往古城的路留空 */ const x = U.x + dx, z = U.z + dz; return one(G, key, x, z, ry, s, { y: seabed(x, z) + (o2.dy || 0) }).then(o => { if (!o) return o; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); if (!o2.thru) OB.push([x, z, o2.r ?? Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42, b.max.y]); if (o2.tilt) o.rotation.z = o2.tilt; return o; }); };
   jobs.push(put('wooden-wreck-stern-section-2a2ed4', -8.5, -6.5, 0.6, 0.85, { dy: -0.6, tilt: 0.12 }));
   jobs.push(put('sunken-fishing-boat-061c70', 9, 7.5, -0.9, 1.0, { dy: -0.3, tilt: 0.3 }));
   jobs.push(put('reef-swim-through-arch-648930', 0.5, 12.5, 0.15, 1.0, { thru: 1 }).then(o => { if (o) [[-1.7, 0], [1.7, 0]].forEach(([ax, az]) => { const p = o.localToWorld(new THREE.Vector3(ax, 0, az)); OB.push([p.x, p.z, 0.55, U.y + 4]); }); }));
@@ -1161,10 +1166,62 @@ async function buildDive(S, W) {
     animal(G, 'reef-crab-0d2639', U.x + 1.5, U.z + 3, { s: 0.6, idleOnly: true, y: seabed(U.x + 1.5, U.z + 3) }), animal(G, 'sea-urchin-b599d4', U.x - 3, U.z + 1, { s: 0.6, idleOnly: true, y: seabed(U.x - 3, U.z + 1) }));
   await Promise.all(jobs);
 }
+/* 失落古城：開船出海時才載入（平常不佔流量），只載一次 */
+export function loadCity(W) { return W.cityJob || (W.cityJob = buildCity(W).catch(e => { console.warn('古城', e); W.cityJob = null; })); }
+async function buildCity(W) {
+  const U = DIVE.U, C = CITY, G = new THREE.Group(); G.name = 'city'; const jobs = [], OB = W.deepObst, SOLID = [], POST = [], mix = W.cityMix = [], TALL = W.cityTall = [];
+  /* solid：整棟擋住（游不進去、鏡頭也不會穿進去）；post：柱子，只擋腳下那一圈；都沒有：矮的東西，經過會浮到上面；thru：不擋 */
+  const put = (key, x, l, ry, s, o2 = {}) => load(key).then(g => { if (!g) return null; const o = cloneModel(g), wx = U.x + x, wz = U.z + C.z + l; o.position.set(wx, seabed(wx, wz) + (o2.dy || 0), wz); o.rotation.set(0, ry, o2.tilt || 0); o.scale.setScalar(s); o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } }); G.add(o); o.updateMatrixWorld(true);
+    if (g.animations?.length) { const m = new THREE.AnimationMixer(o); g.animations.forEach(c => m.clipAction(c).play()); m.update(Math.abs(x * 1.7) % 3); mix.push(m); }
+    const b = new THREE.Box3().setFromObject(o); if (!o2.solid && b.max.y - b.min.y > 1.2 && !o2.keep) TALL.push([o, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2 + (o2.post ? 2.3 : 1.4)]); if (o2.solid) SOLID.push([b.min.x, b.min.z, b.max.x, b.max.z, b.max.y]); else if (o2.post) POST.push([wx, wz, o2.post]); else if (!o2.thru) OB.push([wx, wz, o2.r ?? Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42, b.max.y]); return o; });
+  const P = Math.PI, H = P / 2;
+  /* 大門、大道 */
+  jobs.push(put('atlantean-archway-2a3864', 0, -17, 0, 0.8, { thru: 1, keep: 1 }).then(() => { [-1, 1].forEach(k => SOLID.push([U.x + (k < 0 ? -3.3 : 1.75), U.z + C.z - 18.4, U.x + (k < 0 ? -1.75 : 3.3), U.z + C.z - 15.6, U.y + 6.4])); }));
+  [-13, -8.6].forEach(l => [-1, 1].forEach(k => jobs.push(put('atlantean-column-d7a7bb', k * 3.4, l, 0, 0.55, { post: 0.45 }))));
+  [-10.8, -6.6].forEach(l => [-1, 1].forEach(k => jobs.push(put('orb-lamp-post-0d4adf', k * 3.3, l, k > 0 ? P : 0, 0.7, { post: 0.3 }))));
+  /* 廣場：拼花地磚、海神像、四座水晶方尖碑 */
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) jobs.push(put(i || j ? 'atlantean-plaza-paving-tile-5bb2c5' : 'temple-mosaic-floor-tile-799948', i * 4, j * 4, 0, 1, { thru: 1, dy: i || j ? 0.02 : -0.08 }));
+  jobs.push(put('sea-king-statue-52388f', 0, 0, 0, 0.8, { post: 0.85 }));
+  W.cityLamps = [];
+  C.lamps.forEach(([x, l], i) => jobs.push(put('crystal-capped-obelisk-d128c5', x, l, 0, 0.42, { post: 0.5 }).then(o => { if (!o) return; const cap = o.getObjectByName('crystal-cap-mesh') || o, m = new THREE.MeshToonMaterial({ color: '#7fa9ad', emissive: '#39f0e0', emissiveIntensity: 0 }); cap.traverse(q => { if (q.isMesh) q.material = m; });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.3, 9, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#7ffcf0', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); beam.position.set(o.position.x, o.position.y + 7.1, o.position.z); beam.visible = false; G.add(beam); W.cityLamps[i] = { m, beam, pos: o.position }; })));
+  /* 珊瑚王座：兩張並排，面向廣場；後面是海神殿 */
+  W.cityThrones = [];
+  [-1, 1].forEach((k, i) => jobs.push(put('coral-shell-throne-9fb227', k * C.throne.x, C.throne.z, P, 0.72, { thru: 1, keep: 1 }).then(o => { if (o) W.cityThrones[i] = o; })));
+  jobs.push(put('temple-of-the-sea-06e4b7', 0, 18, P, 0.55, { solid: 1 }));
+  /* 周圍的房子 */
+  jobs.push(put('atlantean-dwelling-28f0ad', -14.5, -5.5, H, 0.62, { solid: 1 }), put('atlantean-dwelling-28f0ad', 14.8, -4, -H, 0.62, { solid: 1 }), put('domed-rotunda-462349', -13.6, 6, H, 0.55, { solid: 1 }), put('crystal-spire-tower-5da467', 13.8, 7, -H, 0.55, { solid: 1 }),
+    put('ring-wall-tower-3bc4e6', -10, -15.5, 0, 0.5, { solid: 1 }), put('ring-wall-tower-3bc4e6', 10, -15.5, 0, 0.5, { solid: 1 }), put('colonnade-run-8e2293', -8.6, 11.5, 0, 0.55, { post: 0.9 }), put('colonnade-run-8e2293', 8.6, 11.5, 0, 0.55, { post: 0.9 }));
+  /* 倒下的巨像、沉船、海馬車、石塊 */
+  jobs.push(put('fallen-colossus-head-96e26d', 7.8, -10, -0.7, 0.8), put('fallen-colossus-hand-c7dbd7', -8.6, -8, 0.6, 0.8), put('atlantean-galley-wreck-126f07', -9.6, 2.6, 0.5, 0.45, { r: 1.5 }), put('hippocampus-chariot-8174c9', 5.6, 8.6, P + 0.5, 0.7, { r: 1.2 }), put('shell-fountain-675959', 9.6, 3.6, 0, 0.62),
+    put('fallen-column-drum-44d911', 5.4, -7.4, 0.8, 0.6), put('fallen-column-drum-44d911', -5.2, 6.9, 2.2, 0.55), put('fallen-frieze-block-019e43', -6, -6.4, 0.4, 0.8), put('fallen-frieze-block-019e43', 10.6, -7, 1.3, 0.8), put('glyph-waymarker-cf0b8d', -2.7, -19.6, 0, 0.8, { post: 0.35 }),
+    put('spiral-relief-urn-8a957d', -2.7, 9, 0.5, 0.6), put('spiral-relief-urn-8a957d', 2.7, 9, 2, 0.6), put('balustrade-run-96583c', -7.2, 0, H, 0.5, { thru: 1 }), put('balustrade-run-96583c', 7.2, 0, H, 0.5, { thru: 1 }));
+  /* 會發光的海草、海百合、水晶：固定亂數，兩支手機一樣 */
+  let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, plants = [['glowing-kelp-stalk-6132a1', 0.75], ['glowing-sea-crystal-5a542b', 0.7], ['glowing-sea-pen-5312c0', 1.2], ['sea-fan-5f05ea', 0.9], ['glowing-sea-lily-26ad1c', 1.1], ['giant-tube-worm-tuft-6ad5a0', 0.8]];
+  const keep = [[0, 0, 8.4], [0, -17, 4.5], [0, -10, 4.4], [0, 9, 4.4], [7.8, -10, 2.4], [-8.6, -8, 2], [-9.6, 2.6, 3], [5.6, 8.6, 2.6], [9.6, 3.6, 2.2], ...C.spots.map(([x, l]) => [x, l, 1.3])], boxes = [[-14.5, -5.5, 3.6], [14.8, -4, 3.6], [-13.6, 6, 4.2], [13.8, 7, 3.2], [-10, -15.5, 3], [10, -15.5, 3], [0, 18, 8]];
+  for (let i = 0; i < 64; i++) { const a = rnd() * 6.283, r = 6 + Math.sqrt(rnd()) * (C.R - 5), x = Math.cos(a) * r, l = Math.sin(a) * r, ry = rnd() * 6.283, s = 0.8 + rnd() * 0.45; if (l < -19 || [...keep, ...boxes].some(([kx, kl, k]) => Math.hypot(x - kx, l - kl) < k)) continue; const [key, b] = plants[i % plants.length]; jobs.push(put(key, x, l, ry, b * s, { thru: 1 })); }
+  /* 住在古城的動物：會發光的魟魚、海豚、礁鯊、繞著神像的魚群 */
+  const swim = (key, s, path) => jobs.push(load(key).then(g => { if (!g) return; const o = SkeletonUtils.clone(g.scene); o.scale.setScalar(s); G.add(o); const mx = new THREE.AnimationMixer(o), cl = g.animations.find(a => a.name === 'Swim') || g.animations[0]; if (cl) mx.clipAction(cl).play(); mx.update(Math.random() * 2); W.swimmers.push({ o, mx, path }); }));
+  const loop = (cx, cl, r, h, sp, ph = 0) => t => { const a = t * sp / r + ph; return [U.x + cx + Math.cos(a) * r, U.y + h + Math.sin(t * 0.4 + ph) * 0.5, U.z + C.z + cl + Math.sin(a) * r, 0]; };
+  swim('glowing-manta-ray-base', 0.75, loop(0, -1, 8.5, 5.6, 1.1, 0)); swim('glowing-manta-ray-base', 0.5, loop(0, -1, 10.5, 7.4, -0.9, 2));
+  swim('dolphin-base', 0.9, loop(0, -14, 13, 6.2, 2.2, 0.5)); swim('dolphin-base', 0.8, loop(0, -14, 13.9, 6.6, 2.2, 0.38)); swim('reef-shark-base', 1.0, loop(0, -30, 15, 4.6, 1.2, 3));
+  for (let i = 0; i < 10; i++) swim('reef-fish-base', 0.5, loop(0, 0, 2.6 + (i % 3) * 0.4, 2.4 + (i % 4) * 0.45, 1.0, i * 0.33));
+  for (let i = 0; i < 3; i++) swim('moon-jellyfish-0fa43c', 0.55, t => [U.x + [-6, 6.5, 0][i] + Math.sin(t * 0.1 + i) * 1.2, U.y + 4.5 + i * 0.6 + Math.sin(t * 0.4 + i) * 0.7, U.z + C.z + [9, -9, -13][i] + Math.cos(t * 0.08 + i) * 1.2, 0]);
+  await Promise.all(jobs);
+  /* 四盞都亮了：神像上方一道大光、地上一圈光 */
+  const add = o => new THREE.MeshBasicMaterial({ color: '#8ffcf2', transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), big = new THREE.Group();
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.5, 15, 24, 1, true), add(0.12)); col.position.y = 7.6; const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 5.95, 64), add(0.5)); ring.rotation.x = -H; ring.position.y = 0.14; big.add(col, ring); big.position.set(U.x, U.y, U.z + C.z); big.visible = false; G.add(big); W.cityBig = big;
+  W.deepSolid = SOLID; W.deepPost = POST; W.deep.add(G); W.city = G; cityLight(W, W.cityBits || 0); return G;
+}
+/* 哪幾盞水晶亮著（二進位：1、2、4、8） */
+export function cityLight(W, bits) { W.cityBits = bits; (W.cityLamps || []).forEach((L, i) => { const on = !!(bits >> i & 1); L.m.emissiveIntensity = on ? 0.95 : 0; L.m.color.set(on ? '#aefcf4' : '#7fa9ad'); L.beam.visible = on; }); if (W.cityBig) W.cityBig.visible = bits === 15; }
 /* 每一格：海裡的動物照路線游、光束和水面晃動 */
-export function tickDeep(W, dt, t) {
+export function tickDeep(W, dt, t, cam) {
   if (!W?.deep?.visible) return;
+  if (cam) for (const [o, r] of W.cityTall || []) o.visible = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z) > r; /* 高的海草、柱子剛好在鏡頭前面：先藏起來，不擋視線 */
+  if (cam) { const far = (o, r) => Math.hypot(o.x - cam.position.x, o.z - cam.position.z) > r; if (W.cityBig) W.cityBig.children[0].visible = far(W.cityBig.position, 5); (W.cityLamps || []).forEach((L, i) => { L.beam.visible = !!(W.cityBits >> i & 1) && far(L.pos, 2.6); }); } /* 鏡頭在光柱裡面會整片發白：先關掉 */
   for (const s of W.swimmers || []) { const p = s.path(t), q = s.path(t + 0.15); s.o.position.set(p[0], p[1], p[2]); s.o.lookAt(q[0], q[1], q[2]); s.mx.update(dt); }
+  (W.cityMix || []).forEach(m => m.update(dt)); if (W.cityBig?.visible) W.cityBig.children[1].material.opacity = 0.4 + Math.sin(t * 1.6) * 0.18;
   if (W.deepSurf) W.deepSurf.uniforms.uTime.value = t;
   (W.deepRays || []).forEach(r => { r.material.opacity = 0.07 + Math.sin(t * 0.7 + r.userData.ph) * 0.03; r.rotation.y = 0.4 + Math.sin(t * 0.15 + r.userData.ph) * 0.15; });
 }

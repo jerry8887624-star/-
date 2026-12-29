@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Avatar, GUITAR, randomLook, heartMesh, HAIRS, HAIR_COLORS, SKINS, OUTFITS, ACCS, EYES, MOUTHS, HEADS, KIND_NAMES, GLASSES, GLASSES_P, HATS, NECKS, EARS, preloadBodies, preloadClips } from './char.js';
 import { groundH, standH, walkable, onDock, DOCK, LAND_Y, shoreR, HILL, YOGA, K, inl, shr } from './terrain.js';
-import { TENT, setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, DIVE, DIVE_DECK, DIVE_SPOTS, seabed, tickDeep, XMAS, COVE, VLG, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
+import { TENT, setStarGuide, starLabels, starTarget, buildIsland, buildInterior, applyTheme, cutaway, tickYoga, tickBali, tickMarket, MARKET, mktFront, mktBack, tickPaths, tickCritters, tickChapel, BEACH, CHAPEL, REEF, DIVE, DIVE_DECK, DIVE_SPOTS, CITY, deepEdge, loadCity, cityLight, seabed, tickDeep, XMAS, COVE, VLG, FARM, RANCH, DOGHOUSE, BALI, THEMES, setTimeOfDay, SPOTS, INSPOTS, FURN, ROOM, blocked, CIRCLES, BOXES } from './world.js';
 import { load, one, topAt, squashAbove, TABLE_OVER, toon, toonGrad, tickAnimals, playA, progress, mixers, cloneModel, animal, animals, props } from './models.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
 import { levelOf, LEVELS, LEVEL_GIFTS, LOVE_CAP, REWARDS, FISH, FISH_WHEN, RODS, SHELLS, FLOWERS, DISHES, LETTERS, BOTTLE, TIPS, EDIBLE, RECIPES, QUESTS, QUEST_COIN, QUEST_BONUS, DECOR, MILESTONES, QUESTIONS, QA_CATS, FESTIVALS, XMAS_DECOR } from './data.js';
@@ -1979,7 +1979,7 @@ function updateCam(dt, snap) {
     else tmpT.set(p.av.root.position.x, p.av.root.position.y + 1.2, p.av.root.position.z);
     const nf = act?.near?.(); let d = view.dist * (act?.bigView ? 1.6 : nf ? nf : act && !act.free ? 1.1 : 1);
     const yaw = view.yaw, pit = view.pitch;
-    for (let k = 0; k < 12; k++) { camP.set(tmpT.x + Math.sin(yaw) * Math.cos(pit) * d, tmpT.y + Math.sin(pit) * d, tmpT.z + Math.cos(yaw) * Math.cos(pit) * d); if (!camBlocked(camP.x, camP.y, camP.z)) break; if (d < 2.5) { camP.y = Math.max(camP.y, 7.2); break; } d *= 0.8; }
+    for (let k = 0; k < 12; k++) { camP.set(tmpT.x + Math.sin(yaw) * Math.cos(pit) * d, tmpT.y + Math.sin(pit) * d, tmpT.z + Math.cos(yaw) * Math.cos(pit) * d); if (!camBlocked(camP.x, camP.y, camP.z) && !act?.camBlock?.(camP.x, camP.y, camP.z)) break; if (act?.camBlock && d < 1.8) break; if (d < 2.5 && !act?.camBlock) { camP.y = Math.max(camP.y, 7.2); break; } d *= 0.8; }
     camP.y = Math.max(camP.y, act?.camFloor ? act.camFloor(camP.x, camP.z) : standH(camP.x, camP.z) + 0.6); /* 潛水：鏡頭不能低於海底沙地 */
     /* 稀有事件：鏡頭轉向它幾秒，人和鯨魚／極光一起入鏡 */
     if (RAREFX.o && RAREFX.focus && RAREFX.t < RAREFX.camDur && !act) {
@@ -2120,6 +2120,7 @@ function onNet(m) {
   }
   if (m.t === 'pos') { const c = peerChar(m.id); if (!c) return; c.net = m; if (!c.seen) { c.seen = 1; c.x = m.x; c.z = m.z; c.ry = m.ry; } return; }
   if (m.t === 'emo') { const c = peerChar(m.id); if (!c) return; c.av.emote(m.k, m.d); if (m.k === 'kiss' || m.k === 'hug') burst('heart', headPos(c, 1.6), 5, 0.3); return; }
+  if (m.t === 'fx' && m.k === 'cry') { diveToday(); lightCity(m.a & 15, true); return; } /* 另一半點亮了古城的水晶 */
   if (m.t === 'fx' && m.k === 'cafe') { const k = Math.floor(m.a / 10), sl = m.a % 10; if (CW && CAFE_COL[k] && !CW.pending(sl)) CW.order([{ slot: sl, make: () => cupOf(CAFE_COL[k]) }]); return; } /* 另一半點了飲料：這邊也看到店員端過去 */
   if (m.t === 'fx' && m.k === 'cafex') { CW?.cancel(m.a); return; }
   if (m.t === 'fx' && m.k === 'dine') { const k = Math.floor(m.a / 10), sl = m.a % 10, D = DINNER_MENU[k]; if (DW && D && !DW.pending(sl)) DW.order([{ slot: sl, make: () => plateOf(D[3]) }]); return; } /* 另一半點了菜：這邊也看到服務生端過去 */
@@ -3006,7 +3007,7 @@ function frame() {
     const gy = standH(0, 1.2), H = vpH / innerWidth > 1.2 ? 1 : 0.6;
     cam.position.set(Math.sin(a) * 5.6, gy + 1.7, 1.2 + Math.cos(a) * 5.6); cam.lookAt(0, gy - 0.35 - H * 0.75, 1.2);
     placeRoots(dt); syncAv(pc, dt);
-    mixers.forEach(m => m.update(dt)); tickDeep(W, dt, performance.now() / 1000); tickAnimals(dt, null, walkable);
+    mixers.forEach(m => m.update(dt)); tickDeep(W, dt, performance.now() / 1000, cam); tickAnimals(dt, null, walkable);
     renderFrame(R, OUT, cam, nightK); return;
   }
 
@@ -4302,9 +4303,9 @@ function actSnorkel() {
 
 // ================= 搭船出海潛水 =================
 /* 從碼頭搭小漁船開到外海的浮標 → 換上潛水裝、背上氣瓶 → 從船邊往後翻進海裡 → 潛到 28 公尺深的海底（沉船、寶箱、海龜、魟魚、魚群、光束）
-   用搖桿游、撿寶物；氣瓶 4 分鐘，時間到或按「浮上去」就慢慢上升、回到船上、開回碼頭。
+   用搖桿游、撿寶物；氣瓶 5 分鐘，時間到或按「浮上去」就慢慢上升、回到船上、開回碼頭。
    兩個人：各自的手機算自己的角色，船上站的位置、海底下水的位置都用身分（0/1）分，不會疊在一起 */
-const DIVE_AIR = 240, DIVE_SP = 1.7;
+const DIVE_AIR = 300, DIVE_SP = 1.7;
 const SCUBA = OUTFITS.findIndex(o => o.body === 'scuba');
 const DV = { under: false, t: 0 };
 const diveSlot = () => pairSlot(0); /* 我的位置：0 = 左舷、1 = 右舷 */
@@ -4327,8 +4328,9 @@ function diveGear(c, on) {
 const TREASURES = [['🦪', '一顆圓圓的珍珠', 30], ['🪙', '一枚古老的金幣', 40], ['⭐', '一隻橘色的海星', 15], ['🐚', '一個粉紅色的貝殼', 15], ['🍾', '一個裝著紙條的瓶子', 20], ['💎', '一顆藍色的寶石', 60]];
 function diveToday() {
   let s = (st.day * 9301 + 49297) % 233280 || 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, idx = DIVE_SPOTS.map((p, i) => [r(), i]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(a => a[1]); /* 先抽好號碼再排：不同牌子的手機排出來也一樣 */
-  if (st.diveDay !== st.day) { st.diveDay = st.day; st.diveGot = []; st.diveChest = 0; st.diveClam = 0; }
-  return idx.map((k, j) => ({ k, x: DIVE.U.x + DIVE_SPOTS[k][0], z: DIVE.U.z + DIVE_SPOTS[k][1], item: TREASURES[(k + j + st.day) % TREASURES.length] }));
+  if (st.diveDay !== st.day) { st.diveDay = st.day; st.diveGot = []; st.diveChest = 0; st.diveClam = 0; st.cityBits = 0; st.cityDone = 0; }
+  const c2 = CITY.spots.map((p, i) => [r(), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(a => a[1]); /* 古城裡再藏兩個（編號從 100 開始） */
+  return [...idx.map(k => [k, ...DIVE_SPOTS[k]]), ...c2.map(k => [100 + k, CITY.spots[k][0], CITY.spots[k][1] + CITY.z])].map(([k, x, z], j) => ({ k, x: DIVE.U.x + x, z: DIVE.U.z + z, item: TREASURES[(k + j + st.day) % TREASURES.length] }));
 }
 let diveMarks = [];
 function starGeo(R, r) { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? r : R; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }); }
@@ -4341,10 +4343,28 @@ function showDiveMarks(on) {
     item.position.y = 0.32; g.add(item); const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 3.2, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); glow.position.y = 1.6; g.add(glow);
     g.position.set(T.x, y, T.z); g.userData.T = T; g.userData.glow = glow; W.deep.add(g); diveMarks.push(g); }
 }
+/* 海底的邊界和牆：不游出礁區和古城，撞到房子、柱子就貼著邊滑過去 */
+function deepClamp(x, z) {
+  for (const [x0, z0, x1, z1] of W.deepSolid || []) { const a = x0 - 0.55, b = z0 - 0.55, c = x1 + 0.55, d = z1 + 0.55; if (x > a && x < c && z > b && z < d) { const m = Math.min(x - a, c - x, z - b, d - z); if (m === x - a) x = a; else if (m === c - x) x = c; else if (m === z - b) z = b; else z = d; } }
+  for (const [px, pz, r] of W.deepPost || []) { const dx = x - px, dz = z - pz, q = Math.hypot(dx, dz) || 0.01; if (q < r + 0.4) { x = px + dx / q * (r + 0.4); z = pz + dz / q * (r + 0.4); } }
+  const lx = x - DIVE.U.x, lz = z - DIVE.U.z; if (deepEdge(lx, lz) > -1.5) { const A = Math.hypot(lx, lz) - DIVE.R, B = Math.hypot(lx, lz - CITY.z) - CITY.R, cz = A < B ? 0 : CITY.z, R = (A < B ? DIVE.R : CITY.R) - 1.5, q = Math.hypot(lx, lz - cz); x = DIVE.U.x + lx / q * R; z = DIVE.U.z + cz + (lz - cz) / q * R; }
+  return [x, z];
+}
+/* 古城的水晶：兩支手機共用（誰點亮都算）；四盞都亮，海神像上方會打出一道光 */
+function lightCity(bits, net) {
+  const b0 = st.cityBits || 0, b = b0 | bits; if (b === b0) { cityLight(W, b); return; }
+  st.cityBits = b; save(); cityLight(W, b); if (!net && MP.on) MP.net.send({ t: 'fx', k: 'cry', a: b });
+  if (act?.id !== 'dive' || !DV.under) return; sfx('chime'); W.cityLamps?.forEach((L, i) => { if ((b >> i & 1) && !(b0 >> i & 1)) burst('star', L.pos.clone().add(new THREE.Vector3(0, 3, 0)), 12, 0.4); });
+  const n = [0, 1, 2, 3].filter(i => b >> i & 1).length; msg(b === 15 ? '四盞水晶都亮了！整座古城醒了過來，去坐坐看珊瑚王座' : net ? `另一半點亮了一盞水晶，還有 ${4 - n} 盞` : `水晶亮了，還有 ${4 - n} 盞`);
+}
+/* 王座的座位（世界座標）：從模型量椅面的高度 */
+function throneSeat(slot) { const o = W.cityThrones?.[slot]; if (!o) return null; const p = o.localToWorld(new THREE.Vector3(0, 0, THRONE_Z)); return { x: p.x, z: p.z, y: topAt(o, p.x, p.z, p.y + 0.95) ?? p.y + 0.5, ry: o.rotation.y }; }
+const THRONE_Z = 0.12;
 function actDive() {
   const B = W.diveBoat; if (!B) return toast('潛水船還沒準備好');
   const two = duo(), mine = diveSlot(), cs = () => localChars().filter(c => !c.ghost), slotOf = c => c === me() ? mine : 1 - mine;
-  const L = pathLen(); let phase = 'board', pt = 0, k = 0, quit = false, air = DIVE_AIR, got = 0, lastKey = '', bub = 0, roll = null;
+  loadCity(W); diveToday(); W.cityBits = st.cityBits || 0;
+  const L = pathLen(); let sitting = false; let phase = 'board', pt = 0, k = 0, quit = false, air = DIVE_AIR, got = 0, lastKey = '', bub = 0, roll = null;
   const t0 = () => performance.now() / 1000;
   B.userData.busy = true;
   /* 上船：從碼頭邊跳下去，站到前甲板 */
@@ -4354,24 +4374,31 @@ function actDive() {
   const btns = () => {
     if (phase !== 'swim') { setBtns(phase === 'sail' || phase === 'home' ? [two && { t: '在船頭比愛心', main: true, fn: () => { me().av.emote('shy', 1.4); burst('heart', headPos(me(), 1.2), 5); addLove(1, null, 'diveboat'); } }] : []); return; }
     const T = diveMarks.find(m => near(m.position.x, m.position.z, 1.5)), ch = W.deepChest && near(W.deepChest.position.x, W.deepChest.position.z, 1.9) && !st.diveChest, cl = W.deepClam && near(W.deepClam.position.x, W.deepClam.position.z, 1.9) && !st.diveClam;
-    const key = [T?.userData.T.k, ch, cl].join(); if (key === lastKey) return; lastKey = key;
+    const cr = (W.cityLamps || []).findIndex((q, i) => q && !((st.cityBits || 0) >> i & 1) && near(q.pos.x, q.pos.z, 1.9)), th = W.cityThrones?.length === 2 && near(DIVE.U.x, DIVE.U.z + CITY.z + CITY.throne.z - 0.8, 2);
+    const key = [T?.userData.T.k, ch, cl, cr, th, sitting].join(); if (key === lastKey) return; lastKey = key;
+    if (sitting) return setBtns([{ t: '站起來', main: true, fn: stand }, two && { t: '比愛心', fn: () => { burst('heart', headPos(me(), 0.9), 6, 0.4); me().av.emote('shy', 1.4); addLove(1, null, 'diveheart'); msg(pick(['海底的國王和王后，今天也很恩愛 👑', '整座古城只有你們兩個 💙'])); } }]);
     setBtns([T && { t: '撿起來', s: T.userData.T.item[0], main: true, fn: () => take(T) }, ch && { t: '打開寶箱', main: !T, fn: openChest }, cl && { t: '摸摸硨磲貝', main: !T && !ch, fn: touchClam },
-      two && !T && !ch && !cl && { t: '比愛心', fn: () => { burst('heart', headPos(me(), 0.9), 6, 0.4); addLove(1, null, 'diveheart'); msg(pick(['在海底比愛心，對方笑到吐出一大串泡泡 🫧', '隔著面鏡也看得出在笑', '在 28 公尺深的地方說我愛你 💙'])); } }]); /* 「浮上去」在上面那條，不重複放 */
+      cr >= 0 && { t: '點亮水晶', main: !T, fn: () => { me().av.emote('interact', 1); lightCity(1 << cr); lastKey = ''; btns(); } }, th && { t: '坐上王座', main: !T, fn: sitThrone },
+      two && !T && !ch && !cl && cr < 0 && !th && { t: '比愛心', fn: () => { burst('heart', headPos(me(), 0.9), 6, 0.4); addLove(1, null, 'diveheart'); msg(pick(['在海底比愛心，對方笑到吐出一大串泡泡 🫧', '隔著面鏡也看得出在笑', '在 28 公尺深的地方說我愛你 💙'])); } }]); /* 「浮上去」在上面那條，不重複放 */
   };
   const take = m => { const T = m.userData.T; if (st.diveGot.includes(T.k)) return; st.diveGot.push(T.k); got++; const [ic, name, coins] = T.item; addCoins(coins); save(); burst('star', m.position.clone().add(new THREE.Vector3(0, 0.3, 0)), 8, 0.4);
     m.parent?.remove(m); diveMarks = diveMarks.filter(x => x !== m); msg(`撿到${name}！${ic}（🪙 +${coins}）`); me().av.emote('pickup', 1); lastKey = ''; btns();
     if (!st.diveFound) st.diveFound = {}; if (!st.diveFound[ic]) { st.diveFound[ic] = 1; addMemo(ic, `在海底撿到${name}`); } if (got === 1) addLove(two ? 3 : 1, two ? '一起在海底找到寶物' : null, 'divefind'); };
+  /* 珊瑚王座：兩個人各坐一張（用身分分），鏡頭轉到正面 */
+  const sitThrone = () => { if (sitting) return; sitting = true; cs().forEach(c => { const S_ = throneSeat(slotOf(c)); if (!S_) return; const px = c.x, py = c.y, pz = c.z; c.x = S_.x; c.z = S_.z; c.y = S_.y - HIP; c.ry = S_.ry; c.tilt = 0; c.moving = false; c.av.setPose('sit'); c.glide = { dx: px - c.x, dy: py - c.y, dz: pz - c.z, t: 0, arc: 0.3 }; });
+    view.yaw = Math.PI; view.pitch = 0.12; lastKey = ''; btns(); if (st.cityBits === 15 && !st.cityDone) { st.cityDone = 1; const n = two ? 120 : 80; addCoins(n); save(); burst('star', headPos(me(), 1), 16, 0.7); me().av.emote('cheer', 1.6); msg(`坐上珊瑚王座，整座古城為你們發光 👑（🪙 +${n}）`); addLove(two ? 5 : 2, two ? '一起喚醒了海底的失落古城' : '喚醒了海底的失落古城', 'divecity'); if (!st.cityEver) { st.cityEver = 1; addMemo('🔱', two ? '一起喚醒了海底的失落古城' : '喚醒了海底的失落古城'); } } else msg(st.cityBits === 15 ? '坐在王座上，看魟魚從頭頂慢慢飛過。' : '椅子好大！先點亮廣場上的四座水晶，古城就會醒過來。'); };
+  const stand = () => { if (!sitting) return; sitting = false; cs().forEach(c => { c.glide = null; c.av.setPose('swim'); c.z -= 1.5; c.y = seabed(c.x, c.z) + 1.2; }); lastKey = ''; btns(); };
   const openChest = () => { if (st.diveChest) return; st.diveChest = 1; const coins = two ? 80 : 50; addCoins(coins); save(); sfx('chime'); const lid = W.deepChest.getObjectByName('lid'); if (lid) { const r0 = lid.rotation.x; let t = 0; const f = () => { t += 1 / 60; lid.rotation.x = r0 - Math.min(1, t / 0.8) * 1.6; if (t < 0.8) requestAnimationFrame(f); }; f(); }
     burst('star', W.deepChest.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 14, 0.6); me().av.emote('cheer', 1.4); msg(`寶箱打開了！裡面是滿滿的金幣 ✨（🪙 +${coins}）`); addLove(two ? 4 : 2, two ? '在沉船旁邊一起打開寶箱' : '打開了沉船旁的寶箱', 'divechest'); if (!st.diveChestEver) { st.diveChestEver = 1; addMemo('🏴‍☠️', two ? '一起打開了沉船的寶箱' : '打開了沉船的寶箱'); } lastKey = ''; btns(); };
   const touchClam = () => { if (st.diveClam) return; st.diveClam = 1; save(); const C = W.deepClam, a = animals.find(x => x.o === C); sfx('pop'); me().av.emote('interact', 1.2); msg('硨磲貝慢慢張開，又輕輕合起來，好像在打招呼。裡面有一顆小珍珠 🦪（🪙 +20）'); addCoins(20); save(); burst('star', C.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 6, 0.3); lastKey = ''; btns(); };
   /* 上面那條：氣瓶剩多少、最近的寶物在哪個方向（箭頭跟著鏡頭轉）、找到幾個 */
   let gKey = '';
   const gauge = () => {
-    const p = me(), all = [...diveMarks.map(m => m.position), !st.diveChest && W.deepChest?.position].filter(Boolean); let best = null, bd = 1e9;
+    const p = me(), all = [...diveMarks.map(m => m.position), !st.diveChest && W.deepChest?.position, ...(W.cityLamps || []).map((q, i) => (st.cityBits || 0) >> i & 1 ? null : q?.pos), st.cityBits === 15 && !st.cityDone && W.cityThrones?.length === 2 && new THREE.Vector3(DIVE.U.x, 0, DIVE.U.z + CITY.z + CITY.throne.z - 0.8)].filter(Boolean); let best = null, bd = 1e9;
     for (const q of all) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } }
     let dir = '<span class="dv-t">都找到了 🎉</span>';
-    if (best) { const dx = best.x - p.x, dz = best.z - p.z, y = view.yaw, a = Math.round(Math.atan2(dx * Math.cos(y) - dz * Math.sin(y), -dx * Math.sin(y) - dz * Math.cos(y)) * 180 / Math.PI / 5) * 5; dir = `<svg class="dv-a" viewBox="0 0 24 24" style="transform:rotate(${a}deg)" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg><span class="dv-t">${bd < 1.6 ? '就在這裡' : Math.round(bd) + ' 公尺'}</span>`; }
-    const sec = Math.ceil(air), h = `<span class="dv-air${air < 40 ? ' low' : ''}" role="img" aria-label="氣瓶剩 ${sec} 秒"><i style="width:${Math.round(air / DIVE_AIR * 50) * 2}%"></i></span>${dir}<span class="dv-n">💎 ${4 - diveMarks.length}/4</span>`;
+    if (best) { const g0 = DIVE.U.z + 19, inC = p.z > g0, via = inC !== best.z > g0 ? { x: DIVE.U.x, z: g0 + (inC ? -1.6 : 1.6) } : best; /* 目標在另一區：箭頭先帶到石門，不會指著牆 */ const dx = via.x - p.x, dz = via.z - p.z, y = view.yaw, a = Math.round(Math.atan2(dx * Math.cos(y) - dz * Math.sin(y), -dx * Math.sin(y) - dz * Math.cos(y)) * 180 / Math.PI / 5) * 5; dir = `<svg class="dv-a" viewBox="0 0 24 24" style="transform:rotate(${a}deg)" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg><span class="dv-t">${bd < 1.6 ? '就在這裡' : Math.round(bd) + ' 公尺'}</span>`; }
+    const sec = Math.ceil(air), h = `<span class="dv-air${air < 40 ? ' low' : ''}" role="img" aria-label="氣瓶剩 ${sec} 秒"><i style="width:${Math.round(air / DIVE_AIR * 50) * 2}%"></i></span>${dir}<span class="dv-n">💎 ${6 - diveMarks.length}/6</span><span class="dv-n">🔆 ${[0, 1, 2, 3].filter(i => (st.cityBits || 0) >> i & 1).length}/4</span>`;
     if (h !== gKey) { gKey = h; $('#ap-title').innerHTML = h; }
   };
   const mode = m => { document.body.classList.toggle('dv-swim', m === 'swim'); document.body.classList.toggle('dv-ride', m === 'ride'); $('#btn-run small').textContent = m === 'swim' ? '快游' : '跑步'; $('#ap-close').textContent = m === 'swim' ? '浮上去' : '離開'; if (m === 'ride' && act) { gKey = ''; $('#ap-title').textContent = act.t0 || '🤿 搭船出海潛水'; } };
@@ -4380,14 +4407,15 @@ function actDive() {
   const dive = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = true; W.deep.visible = true; showDiveMarks(true);
       cs().forEach(c => { const j = slotOf(c), x = DIVE.U.x + (j ? 0.9 : -0.9), z = DIVE.U.z - 9; c.x = x; c.z = z; c.y = seabed(x, z) + 9; c.ry = 0; c.tilt = 0; c.av.setPose('swim'); c.glide = null; });
       phase = 'down'; pt = 0; view.yaw = Math.PI; view.pitch = 0.24; msg('慢慢往下潛，四周越來越藍，光從上面一條一條照下來…'); }, 650).then(() => { f.style.background = ''; }); };
-  const up = () => { if (phase !== 'swim') return; phase = 'rise'; pt = 0; mode('ride'); setBtns([]); msg(air <= 0 ? '氣瓶快沒氣了，慢慢浮上去。' : '慢慢浮上去，一邊吐泡泡。'); };
+  const up = () => { if (phase !== 'swim') return; stand(); phase = 'rise'; pt = 0; mode('ride'); setBtns([]); msg(air <= 0 ? '氣瓶快沒氣了，慢慢浮上去。' : '慢慢浮上去，一邊吐泡泡。'); };
   const surface = () => { const f = $('#fade'); f.style.background = '#1d5f8a'; fadeDo(() => { DV.under = false; showDiveMarks(false); W.deep.visible = [...allChars()].some(c => c.remote && c.act === 'dive' && c.y != null && c.y < -3);
       cs().forEach(c => { diveGear(c, false); c.av.setPose('stand'); }); ride(); phase = 'home'; pt = 0; k = 1; view.yaw = act?.camBack?.yaw ?? view.yaw; view.pitch = 0.45; msg(got ? `爬回船上，今天撿到 ${got} 個寶物。船慢慢開回碼頭。` : '爬回船上，頭髮濕濕的。船慢慢開回碼頭。'); btns(); }, 650).then(() => { f.style.background = ''; }); };
   beginAct('dive', '🤿 搭船出海潛水', '走到碼頭邊，跳上潛水船。', {
     move: true, back: [DIVE.boat.x, DOCK.z0 + 0.5],
-    focus: () => { const r = me().av.root.position; return phase === 'swim' || phase === 'down' || phase === 'rise' ? new THREE.Vector3(r.x, r.y + 0.35, r.z) : phase === 'board' || phase === 'gear' ? new THREE.Vector3(r.x, r.y + 1, r.z) : B.position.clone().add(new THREE.Vector3(0, 1.4, 0)); },
-    near: () => phase === 'swim' || phase === 'down' || phase === 'rise' ? 0.85 : phase === 'sail' || phase === 'home' || phase === 'jump' ? 1.4 : 0.9,
+    focus: () => { const r = me().av.root.position; if (sitting) return new THREE.Vector3(two ? DIVE.U.x : r.x, r.y + 0.45, r.z); return phase === 'swim' || phase === 'down' || phase === 'rise' ? new THREE.Vector3(r.x, r.y + 0.35, r.z) : phase === 'board' || phase === 'gear' ? new THREE.Vector3(r.x, r.y + 1, r.z) : B.position.clone().add(new THREE.Vector3(0, 1.4, 0)); },
+    near: () => sitting ? 0.66 : phase === 'swim' || phase === 'down' || phase === 'rise' ? 0.85 : phase === 'sail' || phase === 'home' || phase === 'jump' ? 1.4 : 0.9,
     camFloor: (x, z) => { if (!DV.under) return standH(x, z) + 0.6; let h = seabed(x, z) + 0.5; for (const [ox, oz, r, top] of W.deepObst || []) if (Math.hypot(x - ox, z - oz) < r + 0.4) h = Math.max(h, top + 0.4); return h; }, /* 鏡頭不鑽進礁石、沉船裡 */
+    camBlock: (x, y, z) => DV.under && (W.deepSolid || []).some(([x0, z0, x1, z1, top]) => y < top + 0.3 && x > x0 - 0.4 && x < x1 + 0.4 && z > z0 - 0.4 && z < z1 + 0.4), /* 鏡頭也不鑽進古城的房子 */
     camSpeed: () => phase === 'swim' ? 4 : 2.5,
     noExit: () => { if (phase === 'board' || phase === 'gear') return false; if (phase === 'swim') { up(); return '先慢慢浮上去喔'; } if (phase === 'sail') { phase = 'home'; pt = 0; cs().forEach(c => diveGear(c, false)); btns(); return '好，船掉頭開回碼頭'; } if (phase === 'jump' || phase === 'down') { quit = true; return '一到水底就浮上去'; } return phase === 'home' ? '船正在開回碼頭' : '等一下下'; }, /* 半路按離開：船掉頭；已經下水：馬上浮上去 */
     btns: [],
@@ -4400,17 +4428,18 @@ function actDive() {
         if (roll.done) { list.forEach(c => { c.tilt = 0; c.y = -2.2; }); return; } /* 已經入水、等畫面變藍：角度歸零（不然會倒著游到海底）、沉到水面下 */
         roll.forEach(({ c, d, sx, sz }) => { c.x = d.x + sx * 1.3 * f; c.z = d.z + sz * 1.3 * f; c.y = d.y + Math.sin(f * Math.PI) * 0.5 - f * (d.y + 0.6); c.tilt = f * 2.6 * (slotOf(c) ? -1 : 1); });
         if (pt > 0.85 && !roll.done) { roll.done = 1; list.forEach(c => { splash(new THREE.Vector3(c.x, 0.02, c.z), 18, null, 1.2); c.tilt = 0; }); sfx('splash'); dive(); } return; }
-      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; mode('swim'); pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(diveMarks.length ? '到海底了！推搖桿游，跟著箭頭找寶物' : '到海底了！今天的寶物都找到了，慢慢逛吧'); } return; }
+      if (phase === 'down') { list.forEach(c => { const tgt = seabed(c.x, c.z) + 1.3; c.y += (tgt - c.y) * Math.min(1, dt * 0.9); c.moving = true; }); if (pt > 3.2) { phase = 'swim'; mode('swim'); pt = 0; lastKey = '-'; if (quit) { up(); return; } btns(); msg(diveMarks.length ? '到海底了！推搖桿游，跟著箭頭找寶物；穿過前面的石門，有一座沉在海底的古城' : '到海底了！今天的寶物都找到了，慢慢逛吧'); } return; }
       if (phase === 'swim') {
         air -= dt; if (air <= 0) { up(); return; }
         const p = me(), yaw = view.yaw; let jx = joy.x, jy = joy.y; if (keys.has('w') || keys.has('arrowup')) jy -= 1; if (keys.has('s') || keys.has('arrowdown')) jy += 1; if (keys.has('a') || keys.has('arrowleft')) jx -= 1; if (keys.has('d') || keys.has('arrowright')) jx += 1; const mag = Math.min(1, Math.hypot(jx, jy));
+        if (sitting) { if (mag > 0.4) stand(); else { list.forEach(c => { c.moving = false; }); bub -= dt; if (bub <= 0) { bub = 2; list.forEach(c => burst('bubble', headPos(c, 0.75), 3, 0.08)); } gauge(); btns(); return; } }
         if (mag > 0.12) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = fx * -jy + -fz * jx, dz = fz * -jy + fx * jx, L2 = Math.hypot(dx, dz) || 1; const sp = DIVE_SP * (st.run ? 1.7 : 1) * mag; let nx = p.x + dx / L2 * sp * dt, nz = p.z + dz / L2 * sp * dt;
-          const lx = nx - DIVE.U.x, lz = nz - DIVE.U.z, r = Math.hypot(lx, lz); if (r > DIVE.R - 1.5) { nx = DIVE.U.x + lx / r * (DIVE.R - 1.5); nz = DIVE.U.z + lz / r * (DIVE.R - 1.5); }
+          [nx, nz] = deepClamp(nx, nz);
           p.x = nx; p.z = nz; turnTo2(p, Math.atan2(dx, dz), dt); p.moving = true; } else p.moving = false;
         /* 高度：離沙地 1.2 公尺；經過珊瑚、沉船時浮到它上面 */
         let want = seabed(p.x, p.z) + 1.2; for (const [x, z, r, top] of W.deepObst || []) if (Math.hypot(p.x - x, p.z - z) < r + 0.5) want = Math.max(want, top + 0.45);
         p.y += (want + Math.sin(t * 1.3) * 0.08 - p.y) * Math.min(1, dt * 2.2);
-        if (two && !you().remote && !you().ghost) { const q = you(), tx = p.x + Math.cos(p.ry) * 1.1, tz = p.z - Math.sin(p.ry) * 1.1, d = Math.hypot(tx - q.x, tz - q.z); if (d > 0.2) { q.x += (tx - q.x) * Math.min(1, dt * 1.6); q.z += (tz - q.z) * Math.min(1, dt * 1.6); turnTo2(q, Math.atan2(tx - q.x, tz - q.z), dt); q.moving = true; } else { q.moving = false; turnTo2(q, p.ry, dt); } q.y += (seabed(q.x, q.z) + 1.25 + Math.sin(t * 1.2 + 1) * 0.08 - q.y) * Math.min(1, dt * 2); } /* 沒連線：另一半跟在旁邊游 */
+        if (two && !you().remote && !you().ghost) { const q = you(), tx = p.x + Math.cos(p.ry) * 1.1, tz = p.z - Math.sin(p.ry) * 1.1, d = Math.hypot(tx - q.x, tz - q.z); if (d > 0.2) { q.x += (tx - q.x) * Math.min(1, dt * 1.6); q.z += (tz - q.z) * Math.min(1, dt * 1.6); turnTo2(q, Math.atan2(tx - q.x, tz - q.z), dt); q.moving = true; } else { q.moving = false; turnTo2(q, p.ry, dt); } [q.x, q.z] = deepClamp(q.x, q.z); q.y += (seabed(q.x, q.z) + 1.25 + Math.sin(t * 1.2 + 1) * 0.08 - q.y) * Math.min(1, dt * 2); } /* 沒連線：另一半跟在旁邊游 */
         bub -= dt; if (bub <= 0) { bub = 1.6 + Math.random(); list.forEach(c => burst('bubble', headPos(c, 0.75), 3, 0.08)); }
         diveMarks.forEach(m => { m.rotation.y += dt; m.userData.glow.material.opacity = 0.18 + Math.sin(t * 3) * 0.1; });
 gauge();
@@ -4722,8 +4751,22 @@ function festivalCheck() {
   $('#fest-ok').onclick = () => $('#dlg').close(); heartRain(); sfx('chime'); return true;
 }
 // 節日的樣子：晚上放煙火、天燈、南瓜燈（每支手機自己放，不用連線同步）
+/* 跨年倒數：12/31 最後一分鐘（真實時間）每支手機自己倒數，零點一起放煙火 */
+let nyLast = -1;
+function tickNewYear() {
+  const d = new Date(); if (!started() || (nyLast < 0 && !(d.getMonth() === 11 && d.getDate() === 31 && d.getHours() === 23 && d.getMinutes() === 59))) return;
+  const at = nyLast < 0 ? new Date(d.getFullYear() + 1, 0, 1).getTime() : tickNewYear.at; tickNewYear.at = at; const s = Math.ceil((at - d.getTime()) / 1000); if (s === nyLast) return; nyLast = Math.max(0, s);
+  let e = $('#ny-count'); if (!e) { e = document.createElement('div'); e.id = 'ny-count'; e.setAttribute('role', 'status'); document.body.append(e); }
+  if (s > 10) { if (!e.textContent) e.innerHTML = '<small>跨年倒數</small>'; e.className = 'wait'; e.innerHTML = `<small>跨年倒數</small><b>${s}</b>`; return; }
+  if (scene === 'out' && !act && !tickNewYear.turn) { tickNewYear.turn = 1; view.yaw = Math.PI; view.pitch = 0.1; } /* 鏡頭轉向海邊：煙火在海上放 */
+  if (s > 0) { e.className = ''; void e.offsetWidth; e.className = 'big'; e.innerHTML = `<b>${s}</b>`; sfx('pop'); return; }
+  e.className = 'done'; e.innerHTML = `<b>${new Date(at).getFullYear()}</b><small>新年快樂！</small>`; sfx('chime'); heartRain(); if (scene === 'out') for (let i = 0; i < 14; i++) setTimeout(() => launchFirework(i % 4 === 0, true), i * 420);
+  if (st.nyDone !== new Date(at).getFullYear()) { st.nyDone = new Date(at).getFullYear(); addLove(duo() ? 10 : 3, duo() ? '一起倒數跨年' : '在小島上跨年', 'nye'); addMemo('🎆', `${duo() ? '一起' : ''}在小島上倒數，迎接 ${st.nyDone} 年`); }
+  nyLast = -1; tickNewYear.turn = 0; setTimeout(() => e.remove(), 7000);
+}
 const FEST = { t: 0, lanterns: null, pumpkins: null };
 function tickFestival(dt) {
+  tickNewYear();
   const f = started() && scene === 'out' ? festToday() : null, night = isNight() || st.tod >= 18;
   if (f?.fx === 'fw' && night) { FEST.t -= dt; if (FEST.t <= 0) { FEST.t = rand(2.5, 6); launchFirework(Math.random() < 0.3, true); } }
   const wantL = f?.fx === 'lantern' && night;
